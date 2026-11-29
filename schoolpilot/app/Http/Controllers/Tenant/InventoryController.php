@@ -42,6 +42,19 @@ class InventoryController extends Controller
 
         $stockRows = InventoryStock::with('item')->get();
         $lowStock = $items->filter(fn ($item) => (float) $item->stocks->sum('quantity') <= (float) $item->reorder_level);
+        $reportStart = now()->subDays(29)->startOfDay();
+        $reportEnd = now()->endOfDay();
+        $reportMovements = InventoryMovement::whereBetween('movement_at', [$reportStart, $reportEnd])->get();
+        $movementReport = [
+            'period_start' => $reportStart,
+            'period_end' => $reportEnd,
+            'receipts' => (float) $reportMovements->where('movement_type', 'receipt')->sum('quantity'),
+            'issues' => (float) $reportMovements->where('movement_type', 'issue')->sum('quantity'),
+            'adjustments' => (float) $reportMovements->where('movement_type', 'adjustment')->sum('quantity'),
+            'movement_count' => $reportMovements->count(),
+            'low_stock_items' => $lowStock->count(),
+            'total_on_hand' => (float) $items->sum(fn ($item) => $item->stocks->sum('quantity')),
+        ];
         $summary = [
             'items' => $items->count(),
             'low_stock' => $lowStock->count(),
@@ -51,7 +64,7 @@ class InventoryController extends Controller
 
         return view('tenant.inventory.index', compact(
             'items', 'categories', 'locations', 'suppliers', 'requests', 'orders',
-            'assets', 'maintenance', 'movements', 'users', 'lowStock', 'summary'
+            'assets', 'maintenance', 'movements', 'users', 'lowStock', 'summary', 'movementReport'
         ));
     }
 
@@ -134,7 +147,7 @@ class InventoryController extends Controller
             [$current, $next] = $movement;
             InventoryMovement::create([
                 'item_id' => $data['item_id'], 'location_id' => $data['location_id'],
-                'movement_type' => $data['movement_type'], 'quantity' => $data['movement_type'] === 'adjustment' ? $next - $current : $quantity,
+                'movement_type' => $data['movement_type'], 'quantity' => $data['movement_type'] === 'adjustment' ? $next - $current : (float) $data['quantity'],
                 'reference' => $data['reference'] ?? null, 'notes' => $data['notes'] ?? null,
                 'recorded_by' => Auth::guard('school')->id(), 'movement_at' => now(),
             ]);

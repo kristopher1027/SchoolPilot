@@ -10,6 +10,18 @@
         <div class="rounded-lg bg-white p-4 shadow"><p class="text-sm text-gray-500">{{ $label }}</p><p class="mt-1 text-2xl font-bold">{{ $summary[$key] }}</p></div>
     @endforeach
 </div>
+<section class="mb-6 rounded-lg bg-white p-5 shadow">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div><h4 class="font-bold">Inventory activity — last 30 days</h4><p class="text-sm text-gray-500">{{ $movementReport['period_start']->format('d M Y') }} – {{ $movementReport['period_end']->format('d M Y') }}</p></div>
+        <span class="rounded bg-gray-100 px-3 py-1 text-sm">{{ $movementReport['movement_count'] }} movements</span>
+    </div>
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="rounded bg-green-50 p-3"><p class="text-xs text-green-700">Receipts</p><p class="text-xl font-semibold text-green-900">{{ number_format($movementReport['receipts'],2) }}</p></div>
+        <div class="rounded bg-orange-50 p-3"><p class="text-xs text-orange-700">Issues</p><p class="text-xl font-semibold text-orange-900">{{ number_format($movementReport['issues'],2) }}</p></div>
+        <div class="rounded bg-blue-50 p-3"><p class="text-xs text-blue-700">Adjustment net</p><p class="text-xl font-semibold text-blue-900">{{ number_format($movementReport['adjustments'],2) }}</p></div>
+        <div class="rounded bg-indigo-50 p-3"><p class="text-xs text-indigo-700">Total on hand</p><p class="text-xl font-semibold text-indigo-900">{{ number_format($movementReport['total_on_hand'],2) }}</p></div>
+    </div>
+</section>
 <div class="mb-6 grid grid-cols-1 gap-5 xl:grid-cols-2">
     <section class="rounded-lg bg-white p-5 shadow"><h4 class="mb-4 font-bold">Create inventory item</h4>
         <form method="POST" action="{{ url('/school/'.request()->route('school').'/inventory/items') }}" class="grid grid-cols-1 gap-3 sm:grid-cols-2">@csrf
