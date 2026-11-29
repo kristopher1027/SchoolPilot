@@ -144,29 +144,47 @@ class TransportController extends Controller
             'student_id' => ['required', 'integer', 'exists:students,id'], 'route_id' => ['required', 'integer', 'exists:transport_routes,id'],
             'pickup_stop_id' => ['required', 'integer', 'exists:transport_stops,id'], 'dropoff_stop_id' => ['required', 'integer', 'different:pickup_stop_id', 'exists:transport_stops,id'],
             'starts_on' => ['required', 'date'], 'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
-            'fee_override' => ['nullable', 'numeric', 'min:0', 'max:9999999999'], 'notes' => ['nullable', 'string', 'max:2000'],
+            'fee_override' => ['nullable', 'numeric', 'min:0', 'max:9999999999', 'decimal:0,2'], 'notes' => ['nullable', 'string', 'max:2000'],
         ]);
-        $routeStops = DB::table('transport_route_stops')->where('route_id', $data['route_id'])->pluck('stop_id')->all();
-        $pickupOrder = DB::table('transport_route_stops')->where('route_id', $data['route_id'])->where('stop_id', $data['pickup_stop_id'])->value('stop_order');
-        $dropoffOrder = DB::table('transport_route_stops')->where('route_id', $data['route_id'])->where('stop_id', $data['dropoff_stop_id'])->value('stop_order');
-        if (!in_array((int) $data['pickup_stop_id'], array_map('intval', $routeStops), true) || !in_array((int) $data['dropoff_stop_id'], array_map('intval', $routeStops), true) || $pickupOrder === null || $dropoffOrder === null || $pickupOrder >= $dropoffOrder) {
-            throw ValidationException::withMessages(['pickup_stop_id' => 'Both stops must belong to the selected route, and the pickup stop must come before the drop-off stop.']);
-        }
-        if (DB::table('transport_student_assignments')->where('student_id', $data['student_id'])->where('status', 'active')->exists()) {
-            throw ValidationException::withMessages(['student_id' => 'This student already has an active transport assignment. End the existing assignment first.']);
-        }
-        $id = DB::table('transport_student_assignments')->insertGetId($data + [
-            'status' => 'active', 'assigned_by' => Auth::guard('school')->id(), 'created_at' => now(), 'updated_at' => now(),
-        ]);
+
+        $id = DB::transaction(function () use ($data) {
+            // Lock the student row to serialize competing active-assignment attempts.
+            DB::table('students')->where('id', $data['student_id'])->lockForUpdate()->first();
+            $route = DB::table('transport_routes')->where('id', $data['route_id'])->lockForUpdate()->first();
+            abort_unless($route && $route->status === 'active', 422, 'Choose an active transport route.');
+
+            $pickupOrder = DB::table('transport_route_stops')->where('route_id', $route->id)->where('stop_id', $data['pickup_stop_id'])->value('stop_order');
+            $dropoffOrder = DB::table('transport_route_stops')->where('route_id', $route->id)->where('stop_id', $data['dropoff_stop_id'])->value('stop_order');
+            if ($pickupOrder === null || $dropoffOrder === null || $pickupOrder >= $dropoffOrder) {
+                throw ValidationException::withMessages(['pickup_stop_id' => 'Both stops must belong to the selected route, and the pickup stop must come before the drop-off stop.']);
+            }
+
+            if (DB::table('transport_student_assignments')->where('student_id', $data['student_id'])->where('status', 'active')->exists()) {
+                throw ValidationException::withMessages(['student_id' => 'This student already has an active transport assignment. End the existing assignment first.']);
+            }
+
+            return DB::table('transport_student_assignments')->insertGetId($data + [
+                'status' => 'active', 'assigned_by' => Auth::guard('school')->id(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
+
         $this->audit('transport.student.assigned', 'transport_assignment', $id, null, $data);
         return $this->back($request, 'Student assigned to transport route.');
     }
 
     public function endAssignment(Request $request, int $assignment)
     {
-        $row = DB::table('transport_student_assignments')->where('id', $assignment)->first();
-        abort_unless($row, 404);
-        DB::table('transport_student_assignments')->where('id', $assignment)->update(['status' => 'ended', 'ends_on' => $row->ends_on ?: today()->toDateString(), 'updated_at' => now()]);
+        $row = DB::transaction(function () use ($assignment) {
+            $locked = DB::table('transport_student_assignments')->where('id', $assignment)->lockForUpdate()->first();
+            abort_unless($locked, 404);
+            abort_unless($locked->status === 'active', 422, 'This assignment has already ended.');
+
+            DB::table('transport_student_assignments')->where('id', $assignment)->where('status', 'active')->update([
+                'status' => 'ended', 'ends_on' => $locked->ends_on ?: today()->toDateString(), 'updated_at' => now(),
+            ]);
+            return $locked;
+        });
+
         $this->audit('transport.assignment.ended', 'transport_assignment', $assignment, ['status' => $row->status], ['status' => 'ended']);
         return $this->back($request, 'Transport assignment ended.');
     }
