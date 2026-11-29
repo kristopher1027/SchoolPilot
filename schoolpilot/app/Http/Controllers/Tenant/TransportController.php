@@ -211,23 +211,37 @@ class TransportController extends Controller
             'odometer_start' => ['nullable', 'integer', 'min:0'], 'odometer_end' => ['nullable', 'integer', 'min:0', 'gte:odometer_start'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
-        $route = DB::table('transport_routes')->where('id', $data['route_id'])->first();
-        $vehicle = DB::table('transport_vehicles')->where('id', $data['vehicle_id'])->first();
-        if (!$route || $route->status !== 'active' || !$vehicle || $vehicle->status !== 'active') {
-            throw ValidationException::withMessages(['vehicle_id' => 'Trips require an active route and an active vehicle.']);
-        }
-        if ($route->vehicle_id && (int) $route->vehicle_id !== (int) $vehicle->id) {
-            throw ValidationException::withMessages(['vehicle_id' => 'The selected vehicle does not match the vehicle assigned to this route.']);
-        }
-        $capacity = (int) $vehicle->seat_capacity;
-        $assigned = DB::table('transport_student_assignments')->where('route_id', $route->id)->where('status', 'active')->count();
-        if ($assigned > $capacity) throw ValidationException::withMessages(['vehicle_id' => 'The active route assignments exceed this vehicle capacity.']);
         if ($data['status'] === 'completed' && empty($data['arrived_at'])) {
             throw ValidationException::withMessages(['arrived_at' => 'Enter an arrival time for a completed trip.']);
         }
-        $id = DB::table('transport_trips')->insertGetId($data + [
-            'recorded_by' => Auth::guard('school')->id(), 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        if (!empty($data['departed_at']) && !empty($data['arrived_at']) && $data['arrived_at'] < $data['departed_at']) {
+            throw ValidationException::withMessages(['arrived_at' => 'Arrival time must not be earlier than departure time.']);
+        }
+
+        $id = DB::transaction(function () use ($data) {
+            $route = DB::table('transport_routes')->where('id', $data['route_id'])->lockForUpdate()->first();
+            $vehicle = DB::table('transport_vehicles')->where('id', $data['vehicle_id'])->lockForUpdate()->first();
+            if (!$route || $route->status !== 'active' || !$vehicle || $vehicle->status !== 'active') {
+                throw ValidationException::withMessages(['vehicle_id' => 'Trips require an active route and an active vehicle.']);
+            }
+            if ($route->vehicle_id && (int) $route->vehicle_id !== (int) $vehicle->id) {
+                throw ValidationException::withMessages(['vehicle_id' => 'The selected vehicle does not match the vehicle assigned to this route.']);
+            }
+            $capacity = (int) $vehicle->seat_capacity;
+            $assigned = DB::table('transport_student_assignments')->where('route_id', $route->id)->where('status', 'active')->count();
+            if ($assigned > $capacity) {
+                throw ValidationException::withMessages(['vehicle_id' => 'The active route assignments exceed this vehicle capacity.']);
+            }
+            if ($data['status'] === 'departed' && empty($data['departed_at'])) {
+                throw ValidationException::withMessages(['departed_at' => 'Enter a departure time for a departed trip.']);
+            }
+            if ($data['status'] === 'completed' && empty($data['departed_at'])) {
+                throw ValidationException::withMessages(['departed_at' => 'Enter a departure time for a completed trip.']);
+            }
+            return DB::table('transport_trips')->insertGetId($data + [
+                'recorded_by' => Auth::guard('school')->id(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
         $this->audit('transport.trip.created', 'transport_trip', $id, null, $data);
         return $this->back($request, 'Transport trip recorded.');
     }
@@ -240,11 +254,13 @@ class TransportController extends Controller
             'attendance.*.attendance_status' => ['required', Rule::in(['boarded', 'absent', 'not_expected', 'dropped_off'])],
             'attendance.*.notes' => ['nullable', 'string', 'max:500'],
         ]);
-        $tripRow = DB::table('transport_trips')->where('id', $trip)->first();
-        abort_unless($tripRow, 404);
-        DB::transaction(function () use ($data, $trip, $tripRow) {
+        DB::transaction(function () use ($data, $trip) {
+            $tripRow = DB::table('transport_trips')->where('id', $trip)->lockForUpdate()->first();
+            abort_unless($tripRow, 404);
+            abort_if(in_array($tripRow->status, ['completed', 'cancelled'], true), 422, 'Attendance cannot be changed for a completed or cancelled trip.');
+
             foreach ($data['attendance'] as $entry) {
-                $assignment = DB::table('transport_student_assignments')->where('id', $entry['assignment_id'])->first();
+                $assignment = DB::table('transport_student_assignments')->where('id', $entry['assignment_id'])->lockForUpdate()->first();
                 if (!$assignment || (int) $assignment->route_id !== (int) $tripRow->route_id || $assignment->status !== 'active') {
                     throw ValidationException::withMessages(['attendance' => 'Attendance can only be recorded for active students assigned to this trip route.']);
                 }
