@@ -12,7 +12,7 @@ class AnnouncementWorkflowIntegrityTest extends TestCase
 
         $this->assertStringContainsString('DB::transaction(function () use ($announcement)', $source);
         $this->assertStringContainsString('Announcement::query()->whereKey($announcement->id)->lockForUpdate()->firstOrFail()', $source);
-        $this->assertStringContainsString("if ($record->status !== 'draft')", $source);
+        $this->assertStringContainsString('if ($record->status !== \'draft\')', $source);
         $this->assertStringContainsString("'Only draft announcements can be published.'", $source);
     }
 
