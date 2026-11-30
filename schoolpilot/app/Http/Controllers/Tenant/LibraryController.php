@@ -120,7 +120,17 @@ class LibraryController extends Controller
 
         DB::transaction(function () use ($data, $memberType, $memberId) {
             $copy = LibraryCopy::whereKey($data['copy_id'])->lockForUpdate()->firstOrFail();
+            $book = LibraryBook::whereKey($copy->book_id)->lockForUpdate()->firstOrFail();
             abort_unless($copy->status === 'available', 422, 'This copy is not currently available.');
+
+            $firstReservation = LibraryReservation::where('book_id', $book->id)
+                ->where('status', 'pending')
+                ->orderBy('reserved_at')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->first();
+            abort_if($firstReservation && ($firstReservation->member_type !== $memberType || (int) $firstReservation->member_id !== (int) $memberId),
+                422, 'This book is reserved for another member.');
 
             $user = Auth::guard('school')->user();
             LibraryLoan::create([
@@ -133,13 +143,9 @@ class LibraryController extends Controller
             ]);
             $copy->update(['status' => 'issued']);
 
-            LibraryReservation::where('book_id', $copy->book_id)
-                ->where('member_type', $memberType)
-                ->where('member_id', $memberId)
-                ->where('status', 'pending')
-                ->oldest('reserved_at')
-                ->limit(1)
-                ->update(['status' => 'fulfilled', 'fulfilled_at' => now()]);
+            if ($firstReservation) {
+                $firstReservation->update(['status' => 'fulfilled', 'fulfilled_at' => now()]);
+            }
         });
 
         return back()->with('success', 'Library copy issued successfully.');
@@ -155,6 +161,8 @@ class LibraryController extends Controller
         DB::transaction(function () use ($loan, $data) {
             $loan = LibraryLoan::whereKey($loan->id)->lockForUpdate()->firstOrFail();
             abort_if($loan->returned_at !== null, 422, 'This loan has already been returned.');
+            $copy = LibraryCopy::whereKey($loan->copy_id)->lockForUpdate()->firstOrFail();
+            abort_unless($copy->status === 'issued', 422, 'The loan copy is not in issued status.');
 
             $fine = (float) ($data['fine_amount'] ?? 0);
             $paid = (float) ($data['fine_paid'] ?? 0);
@@ -166,7 +174,7 @@ class LibraryController extends Controller
                 'fine_amount' => $fine,
                 'fine_paid' => $paid,
             ]);
-            $loan->copy()->update(['status' => 'available']);
+            $copy->update(['status' => 'available']);
         });
 
         return back()->with('success', 'Book returned and copy made available.');
@@ -178,13 +186,18 @@ class LibraryController extends Controller
             'due_at' => ['required', 'date', 'after:today'],
         ]);
 
-        $loan = LibraryLoan::with('copy')->findOrFail($loan->id);
-        abort_if($loan->returned_at !== null, 422, 'A returned loan cannot be renewed.');
-        $hasReservation = LibraryReservation::where('book_id', $loan->copy->book_id)
-            ->where('status', 'pending')->exists();
-        abort_if($hasReservation, 422, 'This book has a pending reservation and cannot be renewed.');
+        DB::transaction(function () use ($loan, $data) {
+            $loan = LibraryLoan::whereKey($loan->id)->lockForUpdate()->firstOrFail();
+            abort_if($loan->returned_at !== null, 422, 'A returned loan cannot be renewed.');
+            $copy = LibraryCopy::whereKey($loan->copy_id)->lockForUpdate()->firstOrFail();
+            $book = LibraryBook::whereKey($copy->book_id)->lockForUpdate()->firstOrFail();
+            $hasReservation = LibraryReservation::where('book_id', $book->id)
+                ->where('status', 'pending')->lockForUpdate()->exists();
+            abort_if($hasReservation, 422, 'This book has a pending reservation and cannot be renewed.');
+            abort_unless($copy->status === 'issued', 422, 'Only issued copies can be renewed.');
 
-        $loan->update(['due_at' => $data['due_at']]);
+            $loan->update(['due_at' => $data['due_at']]);
+        });
 
         return back()->with('success', 'Loan due date renewed.');
     }
@@ -205,22 +218,30 @@ class LibraryController extends Controller
             return back()->withErrors(['member_id' => 'Select a valid library member.'])->withInput();
         }
 
-        $alreadyReserved = LibraryReservation::where('book_id', $data['book_id'])
-            ->where('member_type', $memberType)
-            ->where('member_id', $memberId)
-            ->where('status', 'pending')->exists();
+        $alreadyReserved = false;
+        DB::transaction(function () use ($data, $memberType, $memberId, &$alreadyReserved) {
+            LibraryBook::whereKey($data['book_id'])->lockForUpdate()->firstOrFail();
+            $alreadyReserved = LibraryReservation::where('book_id', $data['book_id'])
+                ->where('member_type', $memberType)
+                ->where('member_id', $memberId)
+                ->where('status', 'pending')
+                ->lockForUpdate()
+                ->exists();
+
+            if (! $alreadyReserved) {
+                LibraryReservation::create([
+                    'book_id' => $data['book_id'],
+                    'member_type' => $memberType,
+                    'member_id' => $memberId,
+                    'status' => 'pending',
+                    'reserved_at' => now(),
+                ]);
+            }
+        });
 
         if ($alreadyReserved) {
             return back()->withErrors(['book_id' => 'This member already has a pending reservation for the book.']);
         }
-
-        LibraryReservation::create([
-            'book_id' => $data['book_id'],
-            'member_type' => $memberType,
-            'member_id' => $memberId,
-            'status' => 'pending',
-            'reserved_at' => now(),
-        ]);
 
         return back()->with('success', 'Book reservation recorded.');
     }
