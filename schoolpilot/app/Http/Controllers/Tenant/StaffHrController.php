@@ -165,46 +165,63 @@ class StaffHrController extends Controller
             return back()->withErrors(['end_date' => 'The selected period contains no working days.'])->withInput();
         }
 
-        $type = DB::table('staff_leave_types')->where('id', $data['leave_type_id'])->where('is_active', true)->first();
-        abort_unless($type, 404);
+        $result = DB::transaction(function () use ($staff, $user, $data, $start, $days, $request) {
+            // Serialize leave submissions and approvals for this staff member.
+            DB::table('staff')->where('id', $staff->id)->lockForUpdate()->first();
 
-        $overlap = DB::table('staff_leave_requests')->where('staff_id', $staff->id)
-            ->whereIn('status', ['pending', 'approved'])
-            ->whereDate('start_date', '<=', $data['end_date'])
-            ->whereDate('end_date', '>=', $data['start_date'])->exists();
-        if ($overlap) {
-            return back()->withErrors(['start_date' => 'This request overlaps an existing pending or approved leave request.'])->withInput();
-        }
-
-        if ($type->is_paid) {
-            $used = DB::table('staff_leave_requests')->where('staff_id', $staff->id)
-                ->where('leave_type_id', $type->id)->where('status', 'approved')
-                ->whereYear('start_date', $start->year)->sum('days_requested');
-            if ($used + $days > $type->annual_days) {
-                return back()->withErrors(['leave_type_id' => 'This request exceeds the remaining paid leave balance.'])->withInput();
+            $type = DB::table('staff_leave_types')
+                ->where('id', $data['leave_type_id'])->where('is_active', true)->first();
+            if (! $type) {
+                return ['error' => 'The selected leave type is no longer active.'];
             }
+
+            $overlap = DB::table('staff_leave_requests')->where('staff_id', $staff->id)
+                ->whereIn('status', ['pending', 'approved'])
+                ->whereDate('start_date', '<=', $data['end_date'])
+                ->whereDate('end_date', '>=', $data['start_date'])->exists();
+            if ($overlap) {
+                return ['error' => 'This request overlaps an existing pending or approved leave request.'];
+            }
+
+            if ($type->is_paid) {
+                $used = DB::table('staff_leave_requests')->where('staff_id', $staff->id)
+                    ->where('leave_type_id', $type->id)->where('status', 'approved')
+                    ->whereYear('start_date', $start->year)->sum('days_requested');
+                if ($used + $days > $type->annual_days) {
+                    return ['error' => 'This request exceeds the remaining paid leave balance.'];
+                }
+            }
+
+            $status = $type->requires_approval ? 'pending' : 'approved';
+            $id = DB::table('staff_leave_requests')->insertGetId([
+                'staff_id' => $staff->id,
+                'leave_type_id' => $type->id,
+                'start_date' => $data['start_date'],
+                'end_date' => $data['end_date'],
+                'days_requested' => $days,
+                'reason' => $data['reason'],
+                'status' => $status,
+                'reviewed_by' => $status === 'approved' ? $user->id : null,
+                'reviewed_at' => $status === 'approved' ? now() : null,
+                'review_note' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $this->audit($user->id, 'staff_leave.applied', 'staff_leave_request', $id, null, [
+                'status' => $status, 'days' => $days,
+                'start_date' => $data['start_date'], 'end_date' => $data['end_date'],
+            ], $request->ip());
+
+            return ['status' => $status];
+        });
+
+        if (isset($result['error'])) {
+            return back()->withErrors(['start_date' => $result['error']])->withInput();
         }
 
-        $status = $type->requires_approval ? 'pending' : 'approved';
-        $id = DB::table('staff_leave_requests')->insertGetId([
-            'staff_id' => $staff->id,
-            'leave_type_id' => $type->id,
-            'start_date' => $data['start_date'],
-            'end_date' => $data['end_date'],
-            'days_requested' => $days,
-            'reason' => $data['reason'],
-            'status' => $status,
-            'reviewed_by' => $status === 'approved' ? $user->id : null,
-            'reviewed_at' => $status === 'approved' ? now() : null,
-            'review_note' => null,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        $this->audit($user->id, 'staff_leave.applied', 'staff_leave_request', $id, null, [
-            'status' => $status, 'days' => $days, 'start_date' => $data['start_date'], 'end_date' => $data['end_date'],
-        ], $request->ip());
-
-        return back()->with('success', $status === 'approved' ? 'Leave recorded successfully.' : 'Leave application submitted for approval.');
+        return back()->with('success', $result['status'] === 'approved'
+            ? 'Leave recorded successfully.'
+            : 'Leave application submitted for approval.');
     }
 
     public function reviewLeave(Request $request, int $leave)
@@ -216,6 +233,11 @@ class StaffHrController extends Controller
         $actor = Auth::guard('school')->user();
 
         DB::transaction(function () use ($leave, $data, $actor, $request) {
+            $pending = DB::table('staff_leave_requests')->where('id', $leave)->first();
+            abort_unless($pending, 404);
+
+            // Use the same staff-first lock order as leave submissions.
+            DB::table('staff')->where('id', $pending->staff_id)->lockForUpdate()->first();
             $application = DB::table('staff_leave_requests')->where('id', $leave)->lockForUpdate()->first();
             abort_unless($application, 404);
             abort_unless($application->status === 'pending', 422, 'Only pending leave requests can be reviewed.');
@@ -228,11 +250,12 @@ class StaffHrController extends Controller
                         ->whereYear('start_date', Carbon::parse($application->start_date)->year)->sum('days_requested');
                     abort_if($used + $application->days_requested > $type->annual_days, 422, 'Approving this request would exceed the leave allowance.');
                 }
+
                 $conflict = DB::table('staff_leave_requests')->where('staff_id', $application->staff_id)
-                    ->where('id', '!=', $application->id)->where('status', 'approved')
+                    ->where('id', '!=', $application->id)->whereIn('status', ['pending', 'approved'])
                     ->whereDate('start_date', '<=', $application->end_date)
                     ->whereDate('end_date', '>=', $application->start_date)->exists();
-                abort_if($conflict, 422, 'This request now overlaps another approved leave.');
+                abort_if($conflict, 422, 'This request now overlaps another pending or approved leave.');
             }
 
             DB::table('staff_leave_requests')->where('id', $application->id)->update([
