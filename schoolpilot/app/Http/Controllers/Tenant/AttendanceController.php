@@ -99,27 +99,38 @@ class AttendanceController extends Controller
             abort_unless($isAssigned, 403);
         }
 
-        $students = Student::where('class_id', $class->id)
-            ->where('status', 'active')
-            ->pluck('id')
-            ->map(fn ($id) => (string) $id)
-            ->all();
-
-        $submittedIds = array_map('strval', array_keys($data['statuses']));
-        sort($students);
-        sort($submittedIds);
-
-        if ($students !== $submittedIds) {
-            return back()
-                ->withErrors(['statuses' => 'Attendance must be submitted for every active student in the selected class.'])
-                ->withInput();
-        }
-
         $staffId = Staff::where('user_id', $user->id)->value('id');
 
-        DB::transaction(function () use ($data, $staffId, $class) {
+        $rosterMismatch = DB::transaction(function () use ($data, $staffId, $class) {
+            // Serialize attendance submissions for this class, then re-read
+            // the active roster while holding the class lock.
+            $lockedClass = SchoolClass::query()->whereKey($class->id)->lockForUpdate()->firstOrFail();
+
+            $activeStudentIds = Student::query()
+                ->where('class_id', $lockedClass->id)
+                ->where('status', 'active')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id')
+                ->map(fn ($id) => (string) $id)
+                ->all();
+
+            $submittedIds = array_map('strval', array_keys($data['statuses']));
+            sort($activeStudentIds);
+            sort($submittedIds);
+
+            if ($activeStudentIds !== $submittedIds) {
+                return true;
+            }
+
             foreach ($data['statuses'] as $studentId => $status) {
-                $record = AttendanceRecord::firstOrNew([
+                $record = AttendanceRecord::query()
+                    ->where('student_id', $studentId)
+                    ->whereDate('date', $data['date'])
+                    ->lockForUpdate()
+                    ->first();
+
+                $record ??= new AttendanceRecord([
                     'student_id' => $studentId,
                     'date' => $data['date'],
                 ]);
@@ -137,7 +148,15 @@ class AttendanceController extends Controller
                     $this->notifyGuardiansOfAttendanceChange($record, $previousStatus, $status);
                 }
             }
+
+            return false;
         });
+
+        if ($rosterMismatch) {
+            return back()
+                ->withErrors(['statuses' => 'The active class roster changed. Reload attendance and submit it again for every active student.'])
+                ->withInput();
+        }
 
         return redirect()->route('attendance.index', [
             'school' => $request->route('school'),
