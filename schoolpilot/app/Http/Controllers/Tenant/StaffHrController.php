@@ -46,16 +46,47 @@ class StaffHrController extends Controller
             'notes.*' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $staffIds = Staff::whereHas('user', fn ($q) => $q->where('is_active', true))->pluck('id')->map(fn ($id) => (string) $id)->all();
-        $submittedIds = array_map('strval', array_keys($data['statuses']));
-        sort($staffIds);
-        sort($submittedIds);
-        if ($staffIds !== $submittedIds) {
-            return back()->withErrors(['statuses' => 'Attendance must be recorded for every active staff member.'])->withInput();
+        foreach ($data['statuses'] as $staffId => $status) {
+            $checkIn = $data['check_in'][$staffId] ?? null;
+            $checkOut = $data['check_out'][$staffId] ?? null;
+
+            if (in_array($status, ['absent', 'on_leave'], true) && ($checkIn || $checkOut)) {
+                return back()->withErrors([
+                    "statuses.{$staffId}" => 'Absent or on-leave staff cannot have check-in or check-out times.',
+                ])->withInput();
+            }
+
+            if ($checkOut && ! $checkIn) {
+                return back()->withErrors([
+                    "check_out.{$staffId}" => 'A check-in time is required before recording check-out.',
+                ])->withInput();
+            }
+
+            if ($checkIn && $checkOut && $checkOut <= $checkIn) {
+                return back()->withErrors([
+                    "check_out.{$staffId}" => 'Check-out must be later than check-in.',
+                ])->withInput();
+            }
         }
 
         $actor = Auth::guard('school')->user();
-        DB::transaction(function () use ($data, $actor) {
+        $saved = DB::transaction(function () use ($data, $actor) {
+            $activeStaff = Staff::query()
+                ->whereHas('user', fn ($query) => $query->where('is_active', true))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id')
+                ->map(fn ($id) => (string) $id)
+                ->all();
+
+            $submittedIds = array_map('strval', array_keys($data['statuses']));
+            sort($activeStaff);
+            sort($submittedIds);
+
+            if ($activeStaff !== $submittedIds) {
+                return false;
+            }
+
             foreach ($data['statuses'] as $staffId => $status) {
                 $key = ['staff_id' => $staffId, 'attendance_date' => $data['attendance_date']];
                 $exists = DB::table('staff_attendance_records')->where($key)->exists();
@@ -69,10 +100,19 @@ class StaffHrController extends Controller
                     ...($exists ? [] : ['created_at' => now()]),
                 ]);
             }
+
             $this->audit($actor->id, 'staff_attendance.recorded', 'staff_attendance', null, null, [
                 'date' => $data['attendance_date'], 'staff_count' => count($data['statuses']),
             ], request()->ip());
+
+            return true;
         });
+
+        if (! $saved) {
+            return back()->withErrors([
+                'statuses' => 'The active staff list changed. Refresh the page and record attendance for every active staff member.',
+            ])->withInput();
+        }
 
         return redirect($this->schoolPath($request, '/hr/staff-attendance') . '?date=' . $data['attendance_date'])
             ->with('success', 'Staff attendance saved successfully.');
