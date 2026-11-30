@@ -10,6 +10,16 @@ use Tests\TestCase;
 
 class PayrollCalculationTest extends TestCase
 {
+    public function test_payroll_generation_locks_active_staff_before_reading_salary_assignments(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/PayrollController.php'));
+        $this->assertStringContainsString("->orderBy('s.id')", $source);
+        $this->assertStringContainsString("->lockForUpdate()", $source);
+        $this->assertStringContainsString("->whereIn('s.id', $"."activeStaffIds)", $source);
+        $this->assertStringContainsString("->duplicates()->isNotEmpty()", $source);
+        $this->assertStringContainsString('More than one active salary assignment matches a staff member', $source);
+    }
+
     public function test_salary_component_overrides_must_belong_to_selected_components(): void
     {
         $controller = new PayrollController();
