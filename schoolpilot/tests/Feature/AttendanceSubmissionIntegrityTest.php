@@ -22,7 +22,7 @@ class AttendanceSubmissionIntegrityTest extends TestCase
         $source = file_get_contents(app_path('Http/Controllers/Tenant/AttendanceController.php'));
 
         $this->assertStringContainsString('AttendanceRecord::query()', $source);
-        $this->assertStringContainsString("->whereDate('date', $data['date'])", $source);
+        $this->assertStringContainsString('->whereDate(\'date\', $data[\'date\'])', $source);
         $this->assertStringContainsString('->lockForUpdate()', $source);
         $this->assertStringContainsString('$record->save();', $source);
     }
