@@ -151,12 +151,10 @@ class PayrollController extends Controller
             return back()->withErrors(['currency' => 'Currency must use three uppercase ISO currency letters.'])->withInput();
         }
         $componentIds = array_map('intval', $data['component_ids'] ?? []);
-        foreach (array_keys($data['component_overrides'] ?? []) as $componentId) {
-            if (! in_array((int) $componentId, $componentIds, true)) {
-                return back()->withErrors([
-                    'component_overrides' => 'Only selected salary components can have custom overrides.',
-                ])->withInput();
-            }
+        if (! $this->overridesMatchSelectedComponents($componentIds, array_keys($data['component_overrides'] ?? []))) {
+            return back()->withErrors([
+                'component_overrides' => 'Only selected salary components can have custom overrides.',
+            ])->withInput();
         }
 
         $actor = Auth::guard('school')->user();
@@ -580,6 +578,18 @@ class PayrollController extends Controller
 
                 return $periodEnd >= $effectiveFrom;
             });
+    }
+
+    private function overridesMatchSelectedComponents(array $componentIds, array $overrideIds): bool
+    {
+        $selected = array_map('intval', $componentIds);
+        foreach ($overrideIds as $overrideId) {
+            if (! in_array((int) $overrideId, $selected, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function isValidComponentValue(string $calculation, float $value): bool
