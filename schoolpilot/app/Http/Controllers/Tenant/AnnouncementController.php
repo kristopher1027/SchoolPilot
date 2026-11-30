@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant\Announcement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -75,19 +76,34 @@ class AnnouncementController extends Controller
 
     public function publish(Request $request, Announcement $announcement)
     {
-        if ($announcement->status !== 'draft') {
-            throw ValidationException::withMessages(['announcement' => 'Only draft announcements can be published.']);
-        }
+        $announcementId = DB::transaction(function () use ($announcement) {
+            // Route model binding may have loaded a stale draft. Re-read and
+            // lock the persisted row so concurrent publish requests cannot
+            // both pass the draft-state check.
+            $record = Announcement::query()->whereKey($announcement->id)->lockForUpdate()->firstOrFail();
 
-        $announcement->update(['status' => 'published', 'published_at' => now()]);
+            if ($record->status !== 'draft') {
+                throw ValidationException::withMessages([
+                    'announcement' => 'Only draft announcements can be published.',
+                ]);
+            }
 
-        return redirect('/school/' . $request->route('school') . '/announcements/' . $announcement->id)
+            $record->update(['status' => 'published', 'published_at' => now()]);
+
+            return $record->id;
+        });
+
+        return redirect('/school/' . $request->route('school') . '/announcements/' . $announcementId)
             ->with('success', 'Announcement published.');
     }
 
     public function destroy(Request $request, Announcement $announcement)
     {
-        $announcement->delete();
+        DB::transaction(function () use ($announcement) {
+            // Serialize deletion with publication and other state changes.
+            $record = Announcement::query()->whereKey($announcement->id)->lockForUpdate()->firstOrFail();
+            $record->delete();
+        });
 
         return redirect('/school/' . $request->route('school') . '/announcements')
             ->with('success', 'Announcement deleted.');
