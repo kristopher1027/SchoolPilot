@@ -374,9 +374,21 @@ class PayrollController extends Controller
 
             $periodStart = Carbon::createFromDate((int) $payroll->year, (int) $payroll->month, 1)->startOfMonth();
             $periodEnd = $periodStart->copy()->endOfMonth();
+
+            // Use the same staff-first lock order as salary assignment changes.
+            // Locking the roster rows before reading assignments gives this
+            // payroll a stable staff/salary snapshot during generation.
+            $activeStaffIds = DB::table('staff as s')
+                ->join('users as u', 'u.id', '=', 's.user_id')
+                ->where('u.is_active', true)
+                ->orderBy('s.id')
+                ->lockForUpdate()
+                ->pluck('s.id');
+
             $assignments = DB::table('staff_salary_assignments as a')
                 ->join('staff as s', 's.id', '=', 'a.staff_id')
                 ->join('users as u', 'u.id', '=', 's.user_id')
+                ->whereIn('s.id', $activeStaffIds)
                 ->where('a.is_active', true)
                 ->where('a.currency', $payroll->currency)
                 ->whereDate('a.effective_from', '<=', $periodEnd->toDateString())
@@ -385,7 +397,18 @@ class PayrollController extends Controller
                 })
                 ->where('u.is_active', true)
                 ->select('a.*', 's.id as staff_id', 's.staff_no', 'u.name as staff_name')
+                ->orderBy('s.id')
+                ->orderBy('a.effective_from')
                 ->get();
+
+            // The schema should prevent overlapping active assignments, but
+            // fail safely rather than generating duplicate pay for one person
+            // if legacy or manually edited data violates that invariant.
+            abort_if(
+                $assignments->pluck('staff_id')->duplicates()->isNotEmpty(),
+                422,
+                'More than one active salary assignment matches a staff member for this payroll month. Resolve the salary history before generating payroll.'
+            );
 
             abort_if($assignments->isEmpty(), 422, 'No active salary assignments match this payroll month and currency.');
             $grossTotal = 0.0;
