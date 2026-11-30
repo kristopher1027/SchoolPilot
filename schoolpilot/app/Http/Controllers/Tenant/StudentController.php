@@ -232,15 +232,15 @@ class StudentController extends Controller
                 }
 
                 $student = Student::create($data);
-            $student->enrollmentHistory()->create([
-                'to_section_id' => $student->section_id,
-                'to_class_id' => $student->class_id,
-                'to_status' => $student->status,
-                'change_type' => 'enrollment',
-                'reason' => 'Initial enrollment',
-                'effective_on' => $student->date_admitted,
-                'changed_by' => auth('school')->id(),
-            ]);
+                $student->enrollmentHistory()->create([
+                    'to_section_id' => $student->section_id,
+                    'to_class_id' => $student->class_id,
+                    'to_status' => $student->status,
+                    'change_type' => 'enrollment',
+                    'reason' => 'Initial enrollment',
+                    'effective_on' => $student->date_admitted,
+                    'changed_by' => auth('school')->id(),
+                ]);
 
                 return $student;
             });
