@@ -383,7 +383,7 @@ class StudentController extends Controller
 
     private function validatedStudentData(Request $request, ?Student $student = null): array
     {
-        return $request->validate([
+        $rules = [
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
@@ -400,6 +400,15 @@ class StudentController extends Controller
             'blood_group' => ['nullable', 'string', 'max:10'],
             'genotype' => ['nullable', 'string', 'max:10'],
             'allergies' => ['nullable', 'string', 'max:5000'],
-        ]);
+        ];
+
+        // Initial enrollment captures the student's academic placement. The
+        // personal-details edit form intentionally does not change placement.
+        if ($student === null) {
+            $rules['section_id'] = ['required', 'integer', 'exists:sections,id'];
+            $rules['class_id'] = ['nullable', 'integer', 'exists:classes,id'];
+        }
+
+        return $request->validate($rules);
     }
 }
