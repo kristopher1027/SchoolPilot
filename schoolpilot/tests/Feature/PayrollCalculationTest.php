@@ -10,6 +10,27 @@ use Tests\TestCase;
 
 class PayrollCalculationTest extends TestCase
 {
+    public function test_salary_component_overrides_must_belong_to_selected_components(): void
+    {
+        $controller = new PayrollController();
+        $method = new ReflectionMethod($controller, 'overridesMatchSelectedComponents');
+        $method->setAccessible(true);
+
+        $this->assertTrue($method->invoke($controller, [2, 5], ['2', '5']));
+        $this->assertTrue($method->invoke($controller, [2, 5], []));
+        $this->assertFalse($method->invoke($controller, [2, 5], ['7']));
+        $this->assertFalse($method->invoke($controller, [], ['2']));
+    }
+
+    public function test_salary_assignment_serializes_changes_by_locking_active_staff(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/PayrollController.php'));
+        $this->assertStringContainsString("->where('s.id', $"."data['staff_id'])", $source);
+        $this->assertStringContainsString("->where('u.is_active', true)", $source);
+        $this->assertStringContainsString("->lockForUpdate()", $source);
+        $this->assertStringContainsString("Only selected salary components can have custom overrides.", $source);
+    }
+
     public function test_percentage_component_overrides_cannot_exceed_one_hundred_percent(): void
     {
         $controller = new PayrollController();

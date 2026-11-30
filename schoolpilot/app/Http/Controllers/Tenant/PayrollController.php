@@ -150,22 +150,38 @@ class PayrollController extends Controller
         if (strtolower($data['currency']) !== $data['currency']) {
             return back()->withErrors(['currency' => 'Currency must use three uppercase ISO currency letters.'])->withInput();
         }
-        $future = DB::table('staff_salary_assignments')->where('staff_id', $data['staff_id'])
-            ->where('is_active', true)->whereDate('effective_from', '>=', $start)->exists();
-        if ($future) {
-            return back()->withErrors(['effective_from' => 'An active salary assignment already starts on or after this date. End or deactivate it first.'])->withInput();
-        }
-
-        // A generated payroll is a historical snapshot. Do not introduce a
-        // salary assignment whose effective date would rewrite that history.
-        if ($this->hasGeneratedPayrollOnOrAfter((int) $data['staff_id'], $start)) {
+        $componentIds = array_map('intval', $data['component_ids'] ?? []);
+        if (! $this->overridesMatchSelectedComponents($componentIds, array_keys($data['component_overrides'] ?? []))) {
             return back()->withErrors([
-                'effective_from' => 'This date overlaps a payroll period that already has generated items. Choose a date after the latest generated payroll period.',
+                'component_overrides' => 'Only selected salary components can have custom overrides.',
             ])->withInput();
         }
 
         $actor = Auth::guard('school')->user();
         $id = DB::transaction(function () use ($data, $start, $actor, $request) {
+            // Serialize salary changes for each staff member. Re-check all
+            // eligibility and history constraints after acquiring this lock.
+            $staff = DB::table('staff as s')
+                ->join('users as u', 'u.id', '=', 's.user_id')
+                ->where('s.id', $data['staff_id'])
+                ->where('u.is_active', true)
+                ->select('s.id')
+                ->lockForUpdate()
+                ->first();
+            abort_unless($staff, 422, 'Salary can only be assigned to an active staff member.');
+
+            $future = DB::table('staff_salary_assignments')->where('staff_id', $data['staff_id'])
+                ->where('is_active', true)->whereDate('effective_from', '>=', $start)->exists();
+            abort_if($future, 422, 'An active salary assignment already starts on or after this date. End or deactivate it first.');
+
+            // A generated payroll is a historical snapshot. Re-check after
+            // locking the staff member so concurrent salary changes serialize.
+            abort_if(
+                $this->hasGeneratedPayrollOnOrAfter((int) $data['staff_id'], $start),
+                422,
+                'This date overlaps a payroll period that already has generated items. Choose a date after the latest generated payroll period.'
+            );
+
             DB::table('staff_salary_assignments')->where('staff_id', $data['staff_id'])
                 ->where('is_active', true)->whereDate('effective_from', '<', $start)
                 ->where(function ($q) use ($start) {
@@ -562,6 +578,18 @@ class PayrollController extends Controller
 
                 return $periodEnd >= $effectiveFrom;
             });
+    }
+
+    private function overridesMatchSelectedComponents(array $componentIds, array $overrideIds): bool
+    {
+        $selected = array_map('intval', $componentIds);
+        foreach ($overrideIds as $overrideId) {
+            if (! in_array((int) $overrideId, $selected, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function isValidComponentValue(string $calculation, float $value): bool
