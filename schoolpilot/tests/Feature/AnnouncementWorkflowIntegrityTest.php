@@ -11,7 +11,7 @@ class AnnouncementWorkflowIntegrityTest extends TestCase
         $source = file_get_contents(app_path('Http/Controllers/Tenant/AnnouncementController.php'));
 
         $this->assertStringContainsString('DB::transaction(function () use ($announcement)', $source);
-        $this->assertStringContainsString("Announcement::query()->whereKey($announcement->id)->lockForUpdate()->firstOrFail()", $source);
+        $this->assertStringContainsString('Announcement::query()->whereKey($announcement->id)->lockForUpdate()->firstOrFail()', $source);
         $this->assertStringContainsString("if ($record->status !== 'draft')", $source);
         $this->assertStringContainsString("'Only draft announcements can be published.'", $source);
     }
