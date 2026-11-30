@@ -89,42 +89,61 @@ class AdmissionController extends Controller
 
     public function review(Request $request, AdmissionApplication $application)
     {
-        if (in_array($application->status, ['converted', 'rejected'], true)) {
-            return back()->withErrors(['status' => 'This application can no longer be reviewed.']);
-        }
-
         $data = $request->validate([
             'status' => ['required', Rule::in(['under_review', 'accepted', 'waitlisted', 'rejected'])],
             'review_notes' => ['nullable', 'string', 'max:10000'],
         ]);
 
-        $application->update($data + [
-            'reviewed_by' => Auth::guard('school')->id(),
-            'reviewed_at' => now(),
-        ]);
+        $saved = DB::transaction(function () use ($application, $data) {
+            $lockedApplication = AdmissionApplication::query()->lockForUpdate()->findOrFail($application->id);
+
+            if (in_array($lockedApplication->status, ['converted', 'rejected'], true)) {
+                return false;
+            }
+
+            $lockedApplication->update($data + [
+                'reviewed_by' => Auth::guard('school')->id(),
+                'reviewed_at' => now(),
+            ]);
+
+            return true;
+        });
+
+        if (! $saved) {
+            return back()->withErrors(['status' => 'This application can no longer be reviewed.']);
+        }
 
         return back()->with('success', 'Application review saved.');
     }
 
     public function convert(Request $request, AdmissionApplication $application)
     {
-        if ($application->status !== 'accepted' || $application->student_id) {
-            return back()->withErrors(['application' => 'Only accepted applications that have not already been converted can be enrolled.']);
-        }
-
         $student = DB::transaction(function () use ($application) {
+            $lockedApplication = AdmissionApplication::query()->lockForUpdate()->findOrFail($application->id);
+
+            if ($lockedApplication->status !== 'accepted' || $lockedApplication->student_id) {
+                return null;
+            }
+
+            if ($lockedApplication->class_id && ! SchoolClass::query()
+                ->whereKey($lockedApplication->class_id)
+                ->where('section_id', $lockedApplication->section_id)
+                ->exists()) {
+                return null;
+            }
+
             $student = Student::create([
-                'admission_no' => 'ADM-' . now()->format('Y') . '-' . str_pad((string) $application->id, 6, '0', STR_PAD_LEFT),
-                'first_name' => $application->first_name,
-                'last_name' => $application->last_name,
-                'middle_name' => $application->middle_name,
-                'gender' => $application->gender,
-                'date_of_birth' => $application->date_of_birth,
-                'section_id' => $application->section_id,
-                'class_id' => $application->class_id,
+                'admission_no' => 'ADM-' . now()->format('Y') . '-' . str_pad((string) $lockedApplication->id, 6, '0', STR_PAD_LEFT),
+                'first_name' => $lockedApplication->first_name,
+                'last_name' => $lockedApplication->last_name,
+                'middle_name' => $lockedApplication->middle_name,
+                'gender' => $lockedApplication->gender,
+                'date_of_birth' => $lockedApplication->date_of_birth,
+                'section_id' => $lockedApplication->section_id,
+                'class_id' => $lockedApplication->class_id,
                 'date_admitted' => now()->toDateString(),
                 'status' => 'active',
-                'address' => $application->address,
+                'address' => $lockedApplication->address,
             ]);
 
             $student->enrollmentHistory()->create([
@@ -132,12 +151,12 @@ class AdmissionController extends Controller
                 'to_class_id' => $student->class_id,
                 'to_status' => $student->status,
                 'change_type' => 'enrollment',
-                'reason' => 'Enrolled from accepted admission application ' . $application->application_no,
+                'reason' => 'Enrolled from accepted admission application ' . $lockedApplication->application_no,
                 'effective_on' => $student->date_admitted,
                 'changed_by' => Auth::guard('school')->id(),
             ]);
 
-            $application->update([
+            $lockedApplication->update([
                 'status' => 'converted',
                 'student_id' => $student->id,
                 'reviewed_by' => Auth::guard('school')->id(),
@@ -146,6 +165,10 @@ class AdmissionController extends Controller
 
             return $student;
         });
+
+        if (! $student) {
+            return back()->withErrors(['application' => 'Only accepted applications with a valid class/section and no prior enrollment can be converted.']);
+        }
 
         return redirect('/school/' . $request->route('school') . '/students/' . $student->id)
             ->with('success', 'Applicant enrolled as a student. Add the parent/guardian link from the student profile.');
