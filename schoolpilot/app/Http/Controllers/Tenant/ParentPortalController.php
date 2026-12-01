@@ -26,6 +26,8 @@ class ParentPortalController extends Controller
                 ->orderBy('first_name')])
             ->firstOrFail();
 
+        $tenant = DB::connection('tenant_sqlite');
+
         $announcements = Announcement::query()
             ->visibleTo($user)
             ->with('author:id,name')
@@ -33,13 +35,12 @@ class ParentPortalController extends Controller
             ->limit(10)
             ->get();
 
-        $announcementReads = DB::table('announcement_reads')
+        $announcementReads = $tenant->table('announcement_reads')
             ->where('user_id', $user->id)
             ->whereIn('announcement_id', $announcements->pluck('id'))
             ->pluck('read_at', 'announcement_id');
 
         $studentIds = $guardian->students->pluck('id');
-        $tenant = DB::connection('tenant_sqlite');
         $notifications = $tenant->table('parent_notifications')
             ->where('user_id', $user->id)
             ->whereIn('student_id', $studentIds)
@@ -192,7 +193,7 @@ class ParentPortalController extends Controller
             ->whereKey($announcement)
             ->firstOrFail();
 
-        DB::table('announcement_reads')->insertOrIgnore([
+        DB::connection('tenant_sqlite')->table('announcement_reads')->insertOrIgnore([
             'announcement_id' => $record->id,
             'user_id' => $user->id,
             'read_at' => now(),
