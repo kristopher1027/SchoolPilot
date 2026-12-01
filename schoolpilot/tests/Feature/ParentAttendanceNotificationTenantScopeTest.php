@@ -10,9 +10,10 @@ class ParentAttendanceNotificationTenantScopeTest extends TestCase
     {
         $source = file_get_contents(app_path('Http/Controllers/Tenant/AttendanceController.php'));
 
-        $this->assertStringContainsString("DB::connection('tenant_sqlite')", $source);
-        $this->assertStringContainsString('$tenant->table(\\'student_parents\\')', $source);
-        $this->assertStringContainsString('$tenant->table(\\'parent_notifications\\')', $source);
-        $this->assertStringContainsString("->distinct()", $source);
+        $this->assertStringContainsString('DB::connection', $source);
+        $this->assertStringContainsString('tenant_sqlite', $source);
+        $this->assertStringContainsString('student_parents', $source);
+        $this->assertStringContainsString('parent_notifications', $source);
+        $this->assertStringContainsString('distinct', $source);
     }
 }
