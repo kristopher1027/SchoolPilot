@@ -213,6 +213,60 @@ class StudentLifecycleWorkflowTest extends TestCase
     }
 
 
+    public function test_initial_enrollment_saves_validated_section_and_class_placement_with_history(): void
+    {
+        $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
+        $classId = DB::table('classes')->insertGetId(['section_id' => $sectionId, 'name' => 'Primary 1', 'level' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->post('/school/student-lifecycle-test/students', [
+            'first_name' => 'Ada',
+            'last_name' => 'Okafor',
+            'gender' => 'female',
+            'date_of_birth' => '2012-04-10',
+            'admission_no' => 'NEW-001',
+            'date_admitted' => '2026-09-01',
+            'section_id' => $sectionId,
+            'class_id' => $classId,
+        ])->assertRedirect()
+          ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('students', [
+            'admission_no' => 'NEW-001',
+            'section_id' => $sectionId,
+            'class_id' => $classId,
+            'status' => 'active',
+        ], 'tenant_sqlite');
+        $this->assertDatabaseHas('student_enrollment_history', [
+            'change_type' => 'enrollment',
+            'to_section_id' => $sectionId,
+            'to_class_id' => $classId,
+            'reason' => 'Initial enrollment',
+        ], 'tenant_sqlite');
+    }
+
+    public function test_initial_enrollment_rejects_a_class_from_another_section(): void
+    {
+        $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
+        $otherSectionId = DB::table('sections')->insertGetId(['name' => 'Secondary', 'code' => 'SEC', 'created_at' => now(), 'updated_at' => now()]);
+        $wrongClassId = DB::table('classes')->insertGetId(['section_id' => $otherSectionId, 'name' => 'JSS 1', 'level' => 7, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->from('/school/student-lifecycle-test/students/create')
+            ->post('/school/student-lifecycle-test/students', [
+                'first_name' => 'Ada',
+                'last_name' => 'Okafor',
+                'gender' => 'female',
+                'date_of_birth' => '2012-04-10',
+                'admission_no' => 'NEW-002',
+                'date_admitted' => '2026-09-01',
+                'section_id' => $sectionId,
+                'class_id' => $wrongClassId,
+            ])->assertRedirect('/school/student-lifecycle-test/students/create')
+              ->assertSessionHasErrors(['class_id']);
+
+        $this->assertDatabaseMissing('students', ['admission_no' => 'NEW-002'], 'tenant_sqlite');
+        $this->assertDatabaseCount('student_enrollment_history', 0, 'tenant_sqlite');
+    }
+
     public function test_guardian_link_records_student_specific_relationship_and_contact_permissions(): void
     {
         $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);

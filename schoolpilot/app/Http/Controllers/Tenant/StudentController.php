@@ -165,14 +165,17 @@ class StudentController extends Controller
                 continue;
             }
 
-            if (! $this->classBelongsToSection($data)) {
-                $errors[] = "Row {$rowNumber}: the selected class does not belong to the selected section.";
-                continue;
-            }
-
             $data['admission_no'] = $admissionNumber;
             $data['status'] = 'active';
-            DB::transaction(function () use ($data) {
+            $enrolled = DB::transaction(function () use ($data) {
+                if (! empty($data['class_id'])) {
+                    SchoolClass::query()->whereKey($data['class_id'])->lockForUpdate()->firstOrFail();
+                }
+
+                if (! $this->classBelongsToSection($data)) {
+                    return false;
+                }
+
                 $student = Student::create($data);
                 $student->enrollmentHistory()->create([
                     'to_section_id' => $student->section_id,
@@ -183,7 +186,14 @@ class StudentController extends Controller
                     'effective_on' => $student->date_admitted,
                     'changed_by' => auth('school')->id(),
                 ]);
+
+                return true;
             });
+
+            if (! $enrolled) {
+                $errors[] = "Row {$rowNumber}: the selected class does not belong to the selected section.";
+                continue;
+            }
 
             $seenAdmissionNumbers[$admissionNumber] = true;
             $created++;
@@ -207,26 +217,36 @@ class StudentController extends Controller
     public function store(Request $request)
     {
         $data = $this->validatedStudentData($request);
-        if (! $this->classBelongsToSection($data)) {
-            return back()->withErrors(['class_id' => 'The selected class does not belong to the selected section.'])->withInput();
-        }
-
         $data['status'] = 'active';
 
-        $student = DB::transaction(function () use ($data) {
-            $student = Student::create($data);
-            $student->enrollmentHistory()->create([
-                'to_section_id' => $student->section_id,
-                'to_class_id' => $student->class_id,
-                'to_status' => $student->status,
-                'change_type' => 'enrollment',
-                'reason' => 'Initial enrollment',
-                'effective_on' => $student->date_admitted,
-                'changed_by' => auth('school')->id(),
-            ]);
+        try {
+            $student = DB::transaction(function () use ($data) {
+                if (! empty($data['class_id'])) {
+                    SchoolClass::query()->whereKey($data['class_id'])->lockForUpdate()->firstOrFail();
+                }
 
-            return $student;
-        });
+                if (! $this->classBelongsToSection($data)) {
+                    throw ValidationException::withMessages([
+                        'class_id' => 'The selected class does not belong to the selected section.',
+                    ]);
+                }
+
+                $student = Student::create($data);
+                $student->enrollmentHistory()->create([
+                    'to_section_id' => $student->section_id,
+                    'to_class_id' => $student->class_id,
+                    'to_status' => $student->status,
+                    'change_type' => 'enrollment',
+                    'reason' => 'Initial enrollment',
+                    'effective_on' => $student->date_admitted,
+                    'changed_by' => auth('school')->id(),
+                ]);
+
+                return $student;
+            });
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors())->withInput();
+        }
 
         return redirect('/school/' . $request->route('school') . '/students/' . $student->id)
             ->with('success', 'Student enrolled successfully.');
@@ -267,7 +287,6 @@ class StudentController extends Controller
 
     public function changeLifecycle(Request $request, string $school, Student $student)
     {
-
         $data = $request->validate([
             'section_id' => ['required', 'integer', 'exists:sections,id'],
             'class_id' => ['nullable', 'integer', 'exists:classes,id'],
@@ -276,26 +295,37 @@ class StudentController extends Controller
             'reason' => ['required', 'string', 'max:2000'],
         ]);
 
-        if (! $this->classBelongsToSection($data)) {
-            throw ValidationException::withMessages([
-                'class_id' => 'The selected class does not belong to the selected section.',
-            ]);
-        }
+        DB::transaction(function () use ($student, $data) {
+            // Use the same class-first lock order as attendance submissions.
+            // Lock both old and new classes in stable order before the student.
+            $classIds = array_values(array_unique(array_filter([
+                $student->class_id,
+                $data['class_id'] ?? null,
+            ])));
+            sort($classIds);
+            if ($classIds !== []) {
+                SchoolClass::query()->whereIn('id', $classIds)->orderBy('id')->lockForUpdate()->get();
+            }
 
-        $placementChanged = (int) $student->section_id !== (int) $data['section_id']
-            || (int) ($student->class_id ?? 0) !== (int) ($data['class_id'] ?? 0);
-        $statusChanged = $student->status !== $data['status'];
+            $record = Student::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
+            if (! $this->classBelongsToSection($data)) {
+                throw ValidationException::withMessages([
+                    'class_id' => 'The selected class does not belong to the selected section.',
+                ]);
+            }
 
-        if (! $placementChanged && ! $statusChanged) {
-            throw ValidationException::withMessages([
-                'reason' => 'Choose a new class placement or a different student status to record a change.',
-            ]);
-        }
+            $fromSectionId = $record->section_id;
+            $fromClassId = $record->class_id;
+            $fromStatus = $record->status;
+            $placementChanged = (int) $fromSectionId !== (int) $data['section_id']
+                || (int) ($fromClassId ?? 0) !== (int) ($data['class_id'] ?? 0);
+            $statusChanged = $fromStatus !== $data['status'];
 
-        DB::transaction(function () use ($student, $data, $placementChanged, $statusChanged) {
-            $fromSectionId = $student->section_id;
-            $fromClassId = $student->class_id;
-            $fromStatus = $student->status;
+            if (! $placementChanged && ! $statusChanged) {
+                throw ValidationException::withMessages([
+                    'reason' => 'Choose a new class placement or a different student status to record a change.',
+                ]);
+            }
 
             $changeType = match (true) {
                 $statusChanged && $data['status'] !== 'active' => $data['status'],
@@ -305,19 +335,19 @@ class StudentController extends Controller
                 default => 'status_change',
             };
 
-            $student->update([
+            $record->update([
                 'section_id' => $data['section_id'],
                 'class_id' => $data['class_id'] ?? null,
                 'status' => $data['status'],
             ]);
 
-            $student->enrollmentHistory()->create([
+            $record->enrollmentHistory()->create([
                 'from_section_id' => $fromSectionId,
-                'to_section_id' => $student->section_id,
+                'to_section_id' => $record->section_id,
                 'from_class_id' => $fromClassId,
-                'to_class_id' => $student->class_id,
+                'to_class_id' => $record->class_id,
                 'from_status' => $fromStatus,
-                'to_status' => $student->status,
+                'to_status' => $record->status,
                 'change_type' => $changeType,
                 'reason' => $data['reason'],
                 'effective_on' => $data['effective_on'],
@@ -353,7 +383,7 @@ class StudentController extends Controller
 
     private function validatedStudentData(Request $request, ?Student $student = null): array
     {
-        return $request->validate([
+        $rules = [
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
@@ -370,6 +400,15 @@ class StudentController extends Controller
             'blood_group' => ['nullable', 'string', 'max:10'],
             'genotype' => ['nullable', 'string', 'max:10'],
             'allergies' => ['nullable', 'string', 'max:5000'],
-        ]);
+        ];
+
+        // Initial enrollment captures the student's academic placement. The
+        // personal-details edit form intentionally does not change placement.
+        if ($student === null) {
+            $rules['section_id'] = ['required', 'integer', 'exists:sections,id'];
+            $rules['class_id'] = ['nullable', 'integer', 'exists:classes,id'];
+        }
+
+        return $request->validate($rules);
     }
 }
