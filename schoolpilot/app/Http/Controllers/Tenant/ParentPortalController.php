@@ -39,13 +39,14 @@ class ParentPortalController extends Controller
             ->pluck('read_at', 'announcement_id');
 
         $studentIds = $guardian->students->pluck('id');
-        $notifications = DB::table('parent_notifications')
+        $tenant = DB::connection('tenant_sqlite');
+        $notifications = $tenant->table('parent_notifications')
             ->where('user_id', $user->id)
             ->whereIn('student_id', $studentIds)
             ->latest()
             ->limit(20)
             ->get();
-        $unreadNotificationCount = DB::table('parent_notifications')
+        $unreadNotificationCount = $tenant->table('parent_notifications')
             ->where('user_id', $user->id)
             ->whereIn('student_id', $studentIds)
             ->whereNull('read_at')
@@ -210,14 +211,15 @@ class ParentPortalController extends Controller
         $guardian = Guardian::where('user_id', $user->id)->firstOrFail();
         $studentIds = $guardian->students()->pluck('students.id');
 
-        $updated = DB::table('parent_notifications')
+        $tenant = DB::connection('tenant_sqlite');
+        $updated = $tenant->table('parent_notifications')
             ->where('id', $notification)
             ->where('user_id', $user->id)
             ->whereIn('student_id', $studentIds)
             ->whereNull('read_at')
             ->update(['read_at' => now(), 'updated_at' => now()]);
 
-        abort_unless($updated === 1 || DB::table('parent_notifications')
+        abort_unless($updated === 1 || $tenant->table('parent_notifications')
             ->where('id', $notification)
             ->where('user_id', $user->id)
             ->whereIn('student_id', $studentIds)
