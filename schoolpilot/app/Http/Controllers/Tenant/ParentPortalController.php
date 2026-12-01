@@ -26,6 +26,8 @@ class ParentPortalController extends Controller
                 ->orderBy('first_name')])
             ->firstOrFail();
 
+        $tenant = DB::connection('tenant_sqlite');
+
         $announcements = Announcement::query()
             ->visibleTo($user)
             ->with('author:id,name')
@@ -33,13 +35,12 @@ class ParentPortalController extends Controller
             ->limit(10)
             ->get();
 
-        $announcementReads = DB::table('announcement_reads')
+        $announcementReads = $tenant->table('announcement_reads')
             ->where('user_id', $user->id)
             ->whereIn('announcement_id', $announcements->pluck('id'))
             ->pluck('read_at', 'announcement_id');
 
         $studentIds = $guardian->students->pluck('id');
-        $tenant = DB::connection('tenant_sqlite');
         $notifications = $tenant->table('parent_notifications')
             ->where('user_id', $user->id)
             ->whereIn('student_id', $studentIds)
@@ -59,7 +60,7 @@ class ParentPortalController extends Controller
             ->groupBy('student_id')
             ->map(fn ($records) => $records->take(5));
 
-        $attendanceSummary = DB::table('attendance_records')
+        $attendanceSummary = $tenant->table('attendance_records')
             ->whereIn('student_id', $studentIds)
             ->select('student_id', 'status')
             ->selectRaw('COUNT(*) as record_count')
@@ -68,7 +69,7 @@ class ParentPortalController extends Controller
             ->groupBy('student_id');
 
         $classIds = $guardian->students->pluck('class_id')->filter()->unique()->values();
-        $timetable = DB::table('timetable_entries')
+        $timetable = $tenant->table('timetable_entries')
             ->join('subjects', 'subjects.id', '=', 'timetable_entries.subject_id')
             ->join('staff', 'staff.id', '=', 'timetable_entries.staff_id')
             ->leftJoin('users as teachers', 'teachers.id', '=', 'staff.user_id')
@@ -92,7 +93,7 @@ class ParentPortalController extends Controller
             ])
             ->groupBy('class_id');
 
-        $invoices = DB::table('invoices as invoices')
+        $invoices = $tenant->table('invoices as invoices')
             ->join('academic_sessions', 'academic_sessions.id', '=', 'invoices.academic_session_id')
             ->join('terms', 'terms.id', '=', 'invoices.term_id')
             ->whereIn('invoices.student_id', $studentIds)
@@ -113,13 +114,13 @@ class ParentPortalController extends Controller
             ->groupBy('student_id');
 
         $invoiceIds = $invoices->flatten(1)->pluck('id');
-        $refundTotals = DB::table('payment_refunds')
+        $refundTotals = $tenant->table('payment_refunds')
             ->select('payment_id')
             ->selectRaw('SUM(amount) as refunded_amount')
             ->whereIn('status', ['approved', 'settled'])
             ->groupBy('payment_id');
 
-        $payments = DB::table('payments as payments')
+        $payments = $tenant->table('payments as payments')
             ->join('invoices as invoices', 'invoices.id', '=', 'payments.invoice_id')
             ->leftJoinSub($refundTotals, 'refund_totals', function ($join) {
                 $join->on('refund_totals.payment_id', '=', 'payments.id');
@@ -137,7 +138,7 @@ class ParentPortalController extends Controller
             ])
             ->groupBy('invoice_id');
 
-        $refunds = DB::table('payment_refunds')
+        $refunds = $tenant->table('payment_refunds')
             ->join('payments', 'payments.id', '=', 'payment_refunds.payment_id')
             ->whereIn('payments.invoice_id', $invoiceIds)
             ->whereIn('payment_refunds.status', ['approved', 'settled'])
@@ -150,7 +151,7 @@ class ParentPortalController extends Controller
             ])
             ->groupBy('invoice_id');
 
-        $publishedResults = DB::table('result_approvals as approvals')
+        $publishedResults = $tenant->table('result_approvals as approvals')
             ->join('terms', 'terms.id', '=', 'approvals.term_id')
             ->join('academic_sessions', 'academic_sessions.id', '=', 'approvals.academic_session_id')
             ->whereIn('approvals.student_id', $studentIds)
@@ -192,7 +193,7 @@ class ParentPortalController extends Controller
             ->whereKey($announcement)
             ->firstOrFail();
 
-        DB::table('announcement_reads')->insertOrIgnore([
+        DB::connection('tenant_sqlite')->table('announcement_reads')->insertOrIgnore([
             'announcement_id' => $record->id,
             'user_id' => $user->id,
             'read_at' => now(),
