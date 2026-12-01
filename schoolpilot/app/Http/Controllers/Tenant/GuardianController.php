@@ -137,6 +137,13 @@ class GuardianController extends Controller
         $connection = DB::connection('tenant_sqlite');
 
         $connection->transaction(function () use ($student, $guardianId, $pivotData, $connection) {
+            // Serialize all guardian-link changes for this student so concurrent
+            // requests cannot bypass the two-guardian limit or contact flags.
+            $connection->table('students')
+                ->where('id', $student->id)
+                ->lockForUpdate()
+                ->first();
+
             $studentGuardians = $connection->table('student_parents')
                 ->where('student_id', $student->id);
 
@@ -183,7 +190,17 @@ class GuardianController extends Controller
 
     public function detachFromStudent(string $school, Student $student, Guardian $guardian)
     {
-        $student->guardians()->detach($guardian->id);
+        DB::connection('tenant_sqlite')->transaction(function () use ($student, $guardian) {
+            DB::connection('tenant_sqlite')->table('students')
+                ->where('id', $student->id)
+                ->lockForUpdate()
+                ->first();
+
+            DB::connection('tenant_sqlite')->table('student_parents')
+                ->where('student_id', $student->id)
+                ->where('parent_id', $guardian->id)
+                ->delete();
+        });
 
         return back()->with('success', 'Guardian unlinked from student.');
     }
