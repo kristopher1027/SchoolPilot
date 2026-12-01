@@ -184,12 +184,15 @@ class AttendanceController extends Controller
             return;
         }
 
-        $parents = DB::table('student_parents')
+        $tenant = DB::connection('tenant_sqlite');
+
+        $parents = $tenant->table('student_parents')
             ->join('parents', 'parents.id', '=', 'student_parents.parent_id')
             ->join('users', 'users.id', '=', 'parents.user_id')
             ->where('student_parents.student_id', $student->id)
             ->where('users.role', 'parent')
             ->where('users.is_active', true)
+            ->distinct()
             ->get(['users.id']);
 
         if ($parents->isEmpty()) {
@@ -203,7 +206,7 @@ class AttendanceController extends Controller
             : $student->first_name . ' ' . $student->last_name . ' was marked ' . $status . ' on ' . $record->date->format('d M Y') . '.';
 
         foreach ($parents as $parent) {
-            DB::table('parent_notifications')->updateOrInsert(
+            $tenant->table('parent_notifications')->updateOrInsert(
                 [
                     'attendance_record_id' => $record->id,
                     'user_id' => $parent->id,
