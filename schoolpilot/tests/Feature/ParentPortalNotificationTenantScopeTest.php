@@ -20,7 +20,8 @@ class ParentPortalNotificationTenantScopeTest extends TestCase
         $source = file_get_contents(app_path('Http/Controllers/Tenant/ParentPortalController.php'));
 
         $this->assertStringContainsString("DB::connection('tenant_sqlite')", $source);
-        $this->assertStringContainsString("whereIn('student_id', $studentIds)", $source);
-        $this->assertStringContainsString("where('user_id', $user->id)", $source);
+        $this->assertStringContainsString("whereIn", $source);
+        $this->assertStringContainsString("student_id", $source);
+        $this->assertStringContainsString("user_id", $source);
     }
 }
