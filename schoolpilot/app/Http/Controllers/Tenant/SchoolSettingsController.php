@@ -11,7 +11,7 @@ class SchoolSettingsController extends Controller
 {
     public function edit()
     {
-        $settings = DB::table('settings')->pluck('value', 'key');
+        $settings = DB::connection('tenant_sqlite')->table('settings')->pluck('value', 'key');
         $logoUrl = $settings->get('logo_path') ? Storage::disk('public')->url($settings->get('logo_path')) : null;
 
         return view('tenant.settings.edit', compact('settings', 'logoUrl'));
@@ -31,7 +31,7 @@ class SchoolSettingsController extends Controller
         ]);
 
         $schoolSlug = (string) $request->route('school');
-        $oldLogoPath = DB::table('settings')->where('key', 'logo_path')->value('value');
+        $oldLogoPath = DB::connection('tenant_sqlite')->table('settings')->where('key', 'logo_path')->value('value');
         $newLogoPath = null;
 
         if ($request->hasFile('logo')) {
@@ -48,14 +48,14 @@ class SchoolSettingsController extends Controller
 
         $now = now();
         foreach ($validated as $key => $value) {
-            DB::table('settings')->updateOrInsert(
+            DB::connection('tenant_sqlite')->table('settings')->updateOrInsert(
                 ['key' => $key],
                 ['value' => $value === null ? null : trim($value), 'updated_at' => $now, 'created_at' => $now],
             );
         }
 
         if ($newLogoPath) {
-            DB::table('settings')->updateOrInsert(
+            DB::connection('tenant_sqlite')->table('settings')->updateOrInsert(
                 ['key' => 'logo_path'],
                 ['value' => $newLogoPath, 'updated_at' => $now, 'created_at' => $now],
             );
