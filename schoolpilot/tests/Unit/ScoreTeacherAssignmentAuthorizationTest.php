@@ -45,7 +45,7 @@ class ScoreTeacherAssignmentAuthorizationTest extends TestCase
 
     public function test_class_teacher_is_authorized_only_for_assigned_class_and_session(): void
     {
-        DB::table('class_teachers')->insert([
+        DB::connection('tenant_sqlite')->table('class_teachers')->insert([
             'staff_id' => 7,
             'class_id' => 12,
             'academic_session_id' => 3,
@@ -58,7 +58,7 @@ class ScoreTeacherAssignmentAuthorizationTest extends TestCase
 
     public function test_subject_teacher_requires_exact_class_subject_session_and_term_assignment(): void
     {
-        DB::table('teacher_subjects')->insert([
+        DB::connection('tenant_sqlite')->table('teacher_subjects')->insert([
             'staff_id' => 9,
             'class_id' => 12,
             'subject_id' => 55,
@@ -92,6 +92,7 @@ class ScoreTeacherAssignmentAuthorizationTest extends TestCase
         int $sessionId,
         int $termId
     ): void {
+        Auth::shouldReceive('guard')->with('school')->andReturnSelf();
         Auth::shouldReceive('user')->andReturn((object) ['role' => $role]);
 
         $staff = new Staff();
