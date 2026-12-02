@@ -32,4 +32,28 @@ class ResultApprovalTransitionIntegrityTest extends TestCase
         $this->assertStringContainsString("Auth::guard('school')->id()", $method);
         $this->assertStringContainsString('Your staff profile is required', $method);
     }
+    public function test_class_result_submission_requires_active_assessment_components_for_every_subject(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/ScoreController.php'));
+        $submitStart = strpos($source, 'public function submitForApproval');
+        $helperStart = strpos($source, 'private function authorizeTeacherAssignment', $submitStart);
+        $method = substr($source, $submitStart, $helperStart - $submitStart);
+
+        $this->assertStringContainsString("Subject::where('section_id', $class->section_id)", $method);
+        $this->assertStringContainsString("->where('is_active', true)", $method);
+        $this->assertStringContainsString("->where('type', '!=', 'observation')", $method);
+        $this->assertStringContainsString('Every student must have scores for all active assessment components in every subject', $method);
+        $this->assertStringContainsString('whereIn(\'assessment_component_id\', $requiredComponentIds)', $method);
+    }
+
+    public function test_score_entry_only_loads_active_assessment_components(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/ScoreController.php'));
+        $entryStart = strpos($source, 'public function entry');
+        $storeStart = strpos($source, 'public function store', $entryStart);
+        $method = substr($source, $entryStart, $storeStart - $entryStart);
+
+        $this->assertStringContainsString("->where('is_active', true)", $method);
+    }
+
 }
