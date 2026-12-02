@@ -16,9 +16,9 @@ class ReportController extends Controller
     {
         $filters = $this->validatedFilters($request);
         $data = $this->visibleReportData($this->buildReportData($filters));
-        $sessions = DB::table('academic_sessions')->orderByDesc('start_date')->get();
-        $terms = DB::table('terms')->when($filters['session_id'], fn ($q) => $q->where('academic_session_id', $filters['session_id']))->orderBy('start_date')->get();
-        $classes = DB::table('classes')->orderBy('name')->get();
+        $sessions = DB::connection('tenant_sqlite')->table('academic_sessions')->orderByDesc('start_date')->get();
+        $terms = DB::connection('tenant_sqlite')->table('terms')->when($filters['session_id'], fn ($q) => $q->where('academic_session_id', $filters['session_id']))->orderBy('start_date')->get();
+        $classes = DB::connection('tenant_sqlite')->table('classes')->orderBy('name')->get();
         $role = Auth::guard('school')->user()->role;
 
         return view('tenant.reports.index', compact('filters', 'data', 'sessions', 'terms', 'classes', 'role'));
@@ -28,7 +28,7 @@ class ReportController extends Controller
     {
         $filters = $this->validatedFilters($request);
         $data = $this->visibleReportData($this->buildReportData($filters));
-        DB::table('audit_logs')->insert([
+        DB::connection('tenant_sqlite')->table('audit_logs')->insert([
             'user_id' => Auth::guard('school')->id(), 'action' => 'report.exported',
             'entity_type' => 'school_report', 'entity_id' => null,
             'old_value' => null, 'new_value' => json_encode($filters),
@@ -52,9 +52,9 @@ class ReportController extends Controller
         $data = $request->validate([
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
-            'session_id' => ['nullable', 'integer', 'exists:academic_sessions,id'],
-            'term_id' => ['nullable', 'integer', 'exists:terms,id'],
-            'class_id' => ['nullable', 'integer', 'exists:classes,id'],
+            'session_id' => ['nullable', 'integer', 'exists:tenant_sqlite.academic_sessions,id'],
+            'term_id' => ['nullable', 'integer', 'exists:tenant_sqlite.terms,id'],
+            'class_id' => ['nullable', 'integer', 'exists:tenant_sqlite.classes,id'],
         ]);
 
         if (!empty($data['from']) && !empty($data['to']) && strtotime($data['to']) < strtotime($data['from'])) {
@@ -62,7 +62,7 @@ class ReportController extends Controller
         }
 
         if (!empty($data['term_id'])) {
-            $term = DB::table('terms')->where('id', $data['term_id'])->first();
+            $term = DB::connection('tenant_sqlite')->table('terms')->where('id', $data['term_id'])->first();
             abort_unless($term, 404);
             if (!empty($data['session_id']) && (int) $term->academic_session_id !== (int) $data['session_id']) {
                 abort(422, 'The selected term does not belong to the selected academic session.');
@@ -87,29 +87,29 @@ class ReportController extends Controller
             'transport' => ['vehicles' => 0, 'active_routes' => 0, 'active_assignments' => 0, 'incidents' => 0],
         ];
 
-        if (Schema::hasTable('students')) {
-            $students = DB::table('students')->when($filters['class_id'], fn ($q) => $q->where('class_id', $filters['class_id']));
+        if (Schema::connection('tenant_sqlite')->hasTable('students')) {
+            $students = DB::connection('tenant_sqlite')->table('students')->when($filters['class_id'], fn ($q) => $q->where('class_id', $filters['class_id']));
             $data['enrollment']['total'] = (clone $students)->count();
             foreach (['active', 'graduated', 'transferred', 'withdrawn'] as $status) {
                 $data['enrollment'][$status] = (clone $students)->where('status', $status)->count();
             }
-            $data['enrollment']['by_class'] = DB::table('students as s')
+            $data['enrollment']['by_class'] = DB::connection('tenant_sqlite')->table('students as s')
                 ->leftJoin('classes as c', 'c.id', '=', 's.class_id')
                 ->selectRaw("COALESCE(c.name, 'Unassigned') as class_name, COUNT(*) as student_count")
                 ->when($filters['class_id'], fn ($q) => $q->where('s.class_id', $filters['class_id']))
                 ->groupBy('c.id', 'c.name')->orderBy('class_name')->get();
         }
 
-        if (Schema::hasTable('admission_applications')) {
-            $applications = DB::table('admission_applications')->when($filters['from'], fn ($q) => $q->whereDate('created_at', '>=', $filters['from']))->when($filters['to'], fn ($q) => $q->whereDate('created_at', '<=', $filters['to']));
+        if (Schema::connection('tenant_sqlite')->hasTable('admission_applications')) {
+            $applications = DB::connection('tenant_sqlite')->table('admission_applications')->when($filters['from'], fn ($q) => $q->whereDate('created_at', '>=', $filters['from']))->when($filters['to'], fn ($q) => $q->whereDate('created_at', '<=', $filters['to']));
             $data['admissions']['total'] = (clone $applications)->count();
             foreach (['submitted', 'under_review', 'accepted', 'waitlisted', 'rejected', 'converted'] as $status) {
                 $data['admissions'][$status] = (clone $applications)->where('status', $status)->count();
             }
         }
 
-        if (Schema::hasTable('attendance_records')) {
-            $attendance = DB::table('attendance_records')
+        if (Schema::connection('tenant_sqlite')->hasTable('attendance_records')) {
+            $attendance = DB::connection('tenant_sqlite')->table('attendance_records')
                 ->when($filters['class_id'], fn ($q) => $q->where('class_id', $filters['class_id']))
                 ->when($filters['from'], fn ($q) => $q->whereDate('date', '>=', $filters['from']))
                 ->when($filters['to'], fn ($q) => $q->whereDate('date', '<=', $filters['to']));
@@ -122,14 +122,14 @@ class ReportController extends Controller
             $data['attendance']['rate'] = $eligible > 0 ? round(($attended / $eligible) * 100, 1) : 0;
         }
 
-        if (Schema::hasTable('score_entries')) {
-            $scores = DB::table('score_entries')
+        if (Schema::connection('tenant_sqlite')->hasTable('score_entries')) {
+            $scores = DB::connection('tenant_sqlite')->table('score_entries')
                 ->when($filters['class_id'], fn ($q) => $q->where('class_id', $filters['class_id']))
                 ->when($filters['session_id'], fn ($q) => $q->where('academic_session_id', $filters['session_id']))
                 ->when($filters['term_id'], fn ($q) => $q->where('term_id', $filters['term_id']));
             $data['academics']['score_entries'] = (clone $scores)->count();
             $data['academics']['average_score'] = round((float) ((clone $scores)->avg('score') ?? 0), 2);
-            $data['academics']['by_class'] = DB::table('score_entries as se')
+            $data['academics']['by_class'] = DB::connection('tenant_sqlite')->table('score_entries as se')
                 ->join('classes as c', 'c.id', '=', 'se.class_id')
                 ->select('c.name as class_name')
                 ->selectRaw('COUNT(se.id) as score_entries, ROUND(AVG(se.score), 2) as average_score')
@@ -139,10 +139,10 @@ class ReportController extends Controller
                 ->groupBy('c.id', 'c.name')->orderBy('c.name')->get();
         }
 
-        if (Schema::hasTable('invoices')) {
-            $invoices = DB::table('invoices')
+        if (Schema::connection('tenant_sqlite')->hasTable('invoices')) {
+            $invoices = DB::connection('tenant_sqlite')->table('invoices')
                 ->when($filters['class_id'], function ($q) use ($filters) {
-                    $q->whereIn('student_id', DB::table('students')->select('id')->where('class_id', $filters['class_id']));
+                    $q->whereIn('student_id', DB::connection('tenant_sqlite')->table('students')->select('id')->where('class_id', $filters['class_id']));
                 })
                 ->when($filters['session_id'], fn ($q) => $q->where('academic_session_id', $filters['session_id']))
                 ->when($filters['term_id'], fn ($q) => $q->where('term_id', $filters['term_id']))
@@ -150,17 +150,17 @@ class ReportController extends Controller
                 ->when($filters['to'], fn ($q) => $q->whereDate('created_at', '<=', $filters['to']));
             $data['finance']['invoiced'] = round((float) (clone $invoices)->sum('total_amount'), 2);
             $data['finance']['outstanding'] = round((float) (clone $invoices)->sum('balance'), 2);
-            if (Schema::hasTable('payments')) {
-                $payments = DB::table('payments as p')->join('invoices as i', 'i.id', '=', 'p.invoice_id')
+            if (Schema::connection('tenant_sqlite')->hasTable('payments')) {
+                $payments = DB::connection('tenant_sqlite')->table('payments as p')->join('invoices as i', 'i.id', '=', 'p.invoice_id')
                     ->when($filters['class_id'], function ($q) use ($filters) {
-                        $q->whereIn('i.student_id', DB::table('students')->select('id')->where('class_id', $filters['class_id']));
+                        $q->whereIn('i.student_id', DB::connection('tenant_sqlite')->table('students')->select('id')->where('class_id', $filters['class_id']));
                     })
                     ->when($filters['session_id'], fn ($q) => $q->where('i.academic_session_id', $filters['session_id']))
                     ->when($filters['term_id'], fn ($q) => $q->where('i.term_id', $filters['term_id']))
                     ->when($filters['from'], fn ($q) => $q->whereDate('p.paid_at', '>=', $filters['from']))
                     ->when($filters['to'], fn ($q) => $q->whereDate('p.paid_at', '<=', $filters['to']));
-                if (Schema::hasTable('payment_refunds')) {
-                    $refundTotals = DB::table('payment_refunds')
+                if (Schema::connection('tenant_sqlite')->hasTable('payment_refunds')) {
+                    $refundTotals = DB::connection('tenant_sqlite')->table('payment_refunds')
                         ->select('payment_id')
                         ->selectRaw('SUM(amount) as refunded_amount')
                         ->whereIn('status', ['approved', 'settled'])
@@ -177,49 +177,49 @@ class ReportController extends Controller
             }
         }
 
-        if (Schema::hasTable('school_expenses')) {
-            $expenses = DB::table('school_expenses')
+        if (Schema::connection('tenant_sqlite')->hasTable('school_expenses')) {
+            $expenses = DB::connection('tenant_sqlite')->table('school_expenses')
                 ->when($filters['from'], fn ($q) => $q->whereDate('expense_date', '>=', $filters['from']))
                 ->when($filters['to'], fn ($q) => $q->whereDate('expense_date', '<=', $filters['to']));
             $data['finance']['expenses'] = round((float) (clone $expenses)->sum('amount'), 2);
             $data['finance']['paid_expenses'] = round((float) (clone $expenses)->where('status', 'paid')->sum('amount'), 2);
             $data['finance']['unpaid_expenses'] = round((float) (clone $expenses)->where('status', 'unpaid')->sum('amount'), 2);
-            $cashOutflow = DB::table('school_expenses')->where('status', 'paid')
+            $cashOutflow = DB::connection('tenant_sqlite')->table('school_expenses')->where('status', 'paid')
                 ->when($filters['from'], fn ($q) => $q->whereDate('paid_at', '>=', $filters['from']))
                 ->when($filters['to'], fn ($q) => $q->whereDate('paid_at', '<=', $filters['to']));
             $data['finance']['cash_outflow'] = round((float) $cashOutflow->sum('amount'), 2);
         }
 
-        if (Schema::hasTable('staff')) {
-            $data['staff']['total'] = DB::table('staff')->count();
-            $data['staff']['active_users'] = DB::table('staff as s')->join('users as u', 'u.id', '=', 's.user_id')->where('u.is_active', true)->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('staff')) {
+            $data['staff']['total'] = DB::connection('tenant_sqlite')->table('staff')->count();
+            $data['staff']['active_users'] = DB::connection('tenant_sqlite')->table('staff as s')->join('users as u', 'u.id', '=', 's.user_id')->where('u.is_active', true)->count();
         }
 
-        if (Schema::hasTable('library_books')) $data['library']['books'] = DB::table('library_books')->count();
-        if (Schema::hasTable('library_copies')) $data['library']['copies'] = DB::table('library_copies')->count();
-        if (Schema::hasTable('library_loans')) {
-            $loans = DB::table('library_loans')->whereNull('returned_at');
+        if (Schema::connection('tenant_sqlite')->hasTable('library_books')) $data['library']['books'] = DB::connection('tenant_sqlite')->table('library_books')->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('library_copies')) $data['library']['copies'] = DB::connection('tenant_sqlite')->table('library_copies')->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('library_loans')) {
+            $loans = DB::connection('tenant_sqlite')->table('library_loans')->whereNull('returned_at');
             $data['library']['active_loans'] = (clone $loans)->count();
             $data['library']['overdue_loans'] = (clone $loans)->whereDate('due_at', '<', now()->toDateString())->count();
         }
-        if (Schema::hasTable('library_reservations')) $data['library']['reservations'] = DB::table('library_reservations')->where('status', 'pending')->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('library_reservations')) $data['library']['reservations'] = DB::connection('tenant_sqlite')->table('library_reservations')->where('status', 'pending')->count();
 
-        if (Schema::hasTable('inventory_items') && Schema::hasTable('inventory_stocks')) {
-            $data['inventory']['items'] = DB::table('inventory_items')->where('is_active', true)->count();
-            $stock = DB::table('inventory_items as i')->leftJoin('inventory_stocks as s', 's.item_id', '=', 'i.id')
+        if (Schema::connection('tenant_sqlite')->hasTable('inventory_items') && Schema::connection('tenant_sqlite')->hasTable('inventory_stocks')) {
+            $data['inventory']['items'] = DB::connection('tenant_sqlite')->table('inventory_items')->where('is_active', true)->count();
+            $stock = DB::connection('tenant_sqlite')->table('inventory_items as i')->leftJoin('inventory_stocks as s', 's.item_id', '=', 'i.id')
                 ->select('i.id', 'i.reorder_level')->selectRaw('COALESCE(SUM(s.quantity), 0) as quantity')
                 ->where('i.is_active', true)->groupBy('i.id', 'i.reorder_level')->get();
             $data['inventory']['total_stock_quantity'] = round((float) $stock->sum('quantity'), 2);
             $data['inventory']['low_stock_items'] = $stock->filter(fn ($row) => (float) $row->quantity <= (float) $row->reorder_level)->count();
         }
-        if (Schema::hasTable('assets')) $data['inventory']['assets'] = DB::table('assets')->whereNotIn('status', ['disposed', 'retired'])->count();
-        if (Schema::hasTable('asset_maintenance')) $data['inventory']['maintenance_records'] = DB::table('asset_maintenance')->count();
-        if (Schema::hasTable('purchase_requests')) $data['inventory']['pending_purchase_requests'] = DB::table('purchase_requests')->where('status', 'pending')->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('assets')) $data['inventory']['assets'] = DB::connection('tenant_sqlite')->table('assets')->whereNotIn('status', ['disposed', 'retired'])->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('asset_maintenance')) $data['inventory']['maintenance_records'] = DB::connection('tenant_sqlite')->table('asset_maintenance')->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('purchase_requests')) $data['inventory']['pending_purchase_requests'] = DB::connection('tenant_sqlite')->table('purchase_requests')->where('status', 'pending')->count();
 
-        if (Schema::hasTable('transport_vehicles')) $data['transport']['vehicles'] = DB::table('transport_vehicles')->where('status', 'active')->count();
-        if (Schema::hasTable('transport_routes')) $data['transport']['active_routes'] = DB::table('transport_routes')->where('status', 'active')->count();
-        if (Schema::hasTable('transport_student_assignments')) $data['transport']['active_assignments'] = DB::table('transport_student_assignments')->where('status', 'active')->count();
-        if (Schema::hasTable('transport_incidents')) $data['transport']['incidents'] = DB::table('transport_incidents')->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('transport_vehicles')) $data['transport']['vehicles'] = DB::connection('tenant_sqlite')->table('transport_vehicles')->where('status', 'active')->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('transport_routes')) $data['transport']['active_routes'] = DB::connection('tenant_sqlite')->table('transport_routes')->where('status', 'active')->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('transport_student_assignments')) $data['transport']['active_assignments'] = DB::connection('tenant_sqlite')->table('transport_student_assignments')->where('status', 'active')->count();
+        if (Schema::connection('tenant_sqlite')->hasTable('transport_incidents')) $data['transport']['incidents'] = DB::connection('tenant_sqlite')->table('transport_incidents')->count();
 
         return $data;
     }
