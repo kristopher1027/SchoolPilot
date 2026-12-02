@@ -20,10 +20,10 @@ class ResultController extends Controller
 {
     public function index()
     {
-        $classes = SchoolClass::all();
-        $terms = Term::all();
-        $sessions = AcademicSession::all();
-        $schoolProfile = DB::table('settings')->pluck('value', 'key');
+        $classes = SchoolClass::on('tenant_sqlite')->get();
+        $terms = Term::on('tenant_sqlite')->get();
+        $sessions = AcademicSession::on('tenant_sqlite')->get();
+        $schoolProfile = DB::connection('tenant_sqlite')->table('settings')->pluck('value', 'key');
 
         return view('tenant.results.index', compact('classes', 'terms', 'sessions', 'schoolProfile'));
     }
@@ -43,18 +43,18 @@ class ResultController extends Controller
         $classId = $validated['class_id'];
         $termId = $validated['term_id'];
         $sessionId = $validated['session_id'];
-        $term = Term::whereKey($termId)->where('academic_session_id', $sessionId)->firstOrFail();
+        $term = Term::on('tenant_sqlite')->whereKey($termId)->where('academic_session_id', $sessionId)->firstOrFail();
 
-        $class = SchoolClass::findOrFail($classId);
+        $class = SchoolClass::on('tenant_sqlite')->findOrFail($classId);
         
         // ONLY get students whose results have been submitted for compilation
-        $students = Student::where('class_id', $classId)
+        $students = Student::on('tenant_sqlite')->where('class_id', $classId)
             ->whereHas('resultApprovals', function($q) use ($termId, $sessionId) {
                 $q->where('term_id', $termId)->where('academic_session_id', $sessionId)->whereIn('status', ['class_teacher_pending', 'hod_pending', 'dean_pending', 'principal_pending', 'published']);
             })->get();
 
-        $subjects = Subject::where('section_id', $class->section_id)->get();
-        $gradingBands = GradingBand::whereHas('gradingScale', function($q) use ($class) {
+        $subjects = Subject::on('tenant_sqlite')->where('section_id', $class->section_id)->get();
+        $gradingBands = GradingBand::on('tenant_sqlite')->whereHas('gradingScale', function($q) use ($class) {
             $q->where('section_id', $class->section_id)->where('is_default', true);
         })->get();
 
@@ -64,7 +64,7 @@ class ResultController extends Controller
             $subjectScores = [];
 
             foreach ($subjects as $subject) {
-                $scores = ScoreEntry::where('student_id', $student->id)
+                $scores = ScoreEntry::on('tenant_sqlite')->where('student_id', $student->id)
                     ->where('subject_id', $subject->id)
                     ->where('term_id', $termId)
                     ->where('class_id', $classId)
@@ -99,7 +99,7 @@ class ResultController extends Controller
             $result['position'] = $position;
         }
 
-        $schoolProfile = DB::table('settings')->pluck('value', 'key');
+        $schoolProfile = DB::connection('tenant_sqlite')->table('settings')->pluck('value', 'key');
 
         return view('tenant.results.class', compact('results', 'class', 'termId', 'sessionId', 'schoolProfile'));
     }
@@ -112,17 +112,17 @@ class ResultController extends Controller
             'session_id' => ['required', 'integer', 'exists:academic_sessions,id'],
         ]);
 
-        Term::whereKey($validated['term_id'])
+        Term::on('tenant_sqlite')->whereKey($validated['term_id'])
             ->where('academic_session_id', $validated['session_id'])
             ->firstOrFail();
 
-        $staff = Staff::where('user_id', Auth::guard('school')->id())->first();
+        $staff = Staff::on('tenant_sqlite')->where('user_id', Auth::guard('school')->id())->first();
         abort_unless($staff, 403, 'Your staff profile is required to approve results.');
 
         $role = Auth::guard('school')->user()->role;
 
         $message = DB::connection('tenant_sqlite')->transaction(function () use ($validated, $staff, $role) {
-            $approval = ResultApproval::query()
+            $approval = ResultApproval::on('tenant_sqlite')
                 ->where('student_id', $validated['student_id'])
                 ->where('term_id', $validated['term_id'])
                 ->where('academic_session_id', $validated['session_id'])
@@ -213,12 +213,12 @@ class ResultController extends Controller
         ]);
         $termId = $validated['term_id'];
         $sessionId = $validated['session_id'];
-        Term::whereKey($termId)->where('academic_session_id', $sessionId)->firstOrFail();
-        $student = Student::findOrFail($studentId);
+        Term::on('tenant_sqlite')->whereKey($termId)->where('academic_session_id', $sessionId)->firstOrFail();
+        $student = Student::on('tenant_sqlite')->findOrFail($studentId);
 
-        $class = SchoolClass::findOrFail($student->class_id);
+        $class = SchoolClass::on('tenant_sqlite')->findOrFail($student->class_id);
 
-        $approval = ResultApproval::where('student_id', $studentId)
+        $approval = ResultApproval::on('tenant_sqlite')->where('student_id', $studentId)
             ->where('term_id', $termId)
             ->where('academic_session_id', $sessionId)
             ->firstOrFail();
@@ -227,15 +227,15 @@ class ResultController extends Controller
             abort_unless($approval->status === 'published', 404);
         }
 
-        $subjects = Subject::where('section_id', $class->section_id)->get();
-        $gradingBands = GradingBand::whereHas('gradingScale', function($q) use ($class) {
+        $subjects = Subject::on('tenant_sqlite')->where('section_id', $class->section_id)->get();
+        $gradingBands = GradingBand::on('tenant_sqlite')->whereHas('gradingScale', function($q) use ($class) {
             $q->where('section_id', $class->section_id)->where('is_default', true);
         })->get();
 
         $subjectScores = [];
         $totalScore = 0;
         foreach ($subjects as $subject) {
-            $scores = ScoreEntry::where('student_id', $student->id)
+            $scores = ScoreEntry::on('tenant_sqlite')->where('student_id', $student->id)
                 ->where('class_id', $class->id)
                 ->where('subject_id', $subject->id)
                 ->where('term_id', $termId)
@@ -253,10 +253,10 @@ class ResultController extends Controller
             $subjectScores[] = ['subject' => $subject->name, 'total' => $subjectTotal, 'grade' => $grade, 'remark' => $remark];
         }
 
-        $term = Term::find($termId);
-        $session = AcademicSession::find($sessionId);
+        $term = Term::on('tenant_sqlite')->find($termId);
+        $session = AcademicSession::on('tenant_sqlite')->find($sessionId);
 
-        $schoolProfile = DB::table('settings')->pluck('value', 'key');
+        $schoolProfile = DB::connection('tenant_sqlite')->table('settings')->pluck('value', 'key');
 
         return view('tenant.results.report_card', compact('student', 'class', 'subjectScores', 'totalScore', 'term', 'session', 'approval', 'schoolProfile'));
     }
