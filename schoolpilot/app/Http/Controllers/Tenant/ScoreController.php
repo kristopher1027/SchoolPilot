@@ -93,54 +93,81 @@ class ScoreController extends Controller
         ]);
 
         $class = SchoolClass::findOrFail($validated['class_id']);
-        abort_unless(Subject::whereKey($validated['subject_id'])->where('section_id', $class->section_id)->exists(), 422, 'The selected subject does not belong to this class section.');
+        abort_unless(
+            Subject::whereKey($validated['subject_id'])->where('section_id', $class->section_id)->exists(),
+            422,
+            'The selected subject does not belong to this class section.'
+        );
         Term::whereKey($validated['term_id'])->where('academic_session_id', $validated['session_id'])->firstOrFail();
-        $staff = Staff::where('user_id', Auth::id())->first();
+
+        $staff = Staff::where('user_id', Auth::guard('school')->id())->first();
         abort_unless($staff, 403, 'Your staff profile is required to enter scores.');
         $this->authorizeTeacherAssignment($staff, $validated['class_id'], $validated['subject_id'], $validated['session_id'], $validated['term_id']);
-        $staffId = $staff->id;
 
-        foreach ($request->scores as $studentId => $componentScores) {
-            abort_unless(ctype_digit((string) $studentId) && Student::whereKey($studentId)->where('class_id', $class->id)->exists(), 422, 'A submitted student does not belong to this class.');
+        foreach ($validated['scores'] as $studentId => $componentScores) {
+            abort_unless(
+                ctype_digit((string) $studentId) && Student::whereKey($studentId)->where('class_id', $class->id)->exists(),
+                422,
+                'A submitted student does not belong to this class.'
+            );
             abort_unless(is_array($componentScores), 422, 'Invalid score data.');
+
             foreach ($componentScores as $componentId => $score) {
-                abort_unless(ctype_digit((string) $componentId) && AssessmentComponent::whereKey($componentId)
-                    ->where('section_id', $class->section_id)
-                    ->where('type', '!=', 'observation')
-                    ->where(function ($query) use ($validated) {
-                        $query->whereNull('subject_id')->orWhere('subject_id', $validated['subject_id']);
-                    })
-                    ->exists(), 422, 'An assessment component does not belong to this class section.');
+                abort_unless(
+                    ctype_digit((string) $componentId) && AssessmentComponent::whereKey($componentId)
+                        ->where('section_id', $class->section_id)
+                        ->where('type', '!=', 'observation')
+                        ->where(function ($query) use ($validated) {
+                            $query->whereNull('subject_id')->orWhere('subject_id', $validated['subject_id']);
+                        })
+                        ->exists(),
+                    422,
+                    'An assessment component does not belong to this class section.'
+                );
+
                 if ($score !== null && $score !== '') {
                     $component = AssessmentComponent::findOrFail($componentId);
-                    abort_unless(is_numeric($score) && $score >= 0 && $score <= $component->max_score, 422, 'A score is outside the allowed range.');
-                }
-            }
-        }
-
-        
-
-        foreach ($request->scores as $studentId => $componentScores) {
-            foreach ($componentScores as $componentId => $score) {
-                if ($score !== null && $score !== '') {
-                    ScoreEntry::updateOrCreate(
-                        [
-                            'student_id' => $studentId,
-                            'subject_id' => $request->subject_id,
-                            'term_id' => $validated['term_id'],
-                            'academic_session_id' => $validated['session_id'],
-                            'assessment_component_id' => $componentId,
-                        ],
-                        [
-                            'class_id' => $validated['class_id'],
-                            'academic_session_id' => $validated['session_id'],
-                            'score' => $score,
-                            'entered_by' => $staffId,
-                        ]
+                    abort_unless(
+                        is_numeric($score) && $score >= 0 && $score <= $component->max_score,
+                        422,
+                        'A score is outside the allowed range.'
                     );
                 }
             }
         }
+
+        DB::connection('tenant_sqlite')->transaction(function () use ($validated, $staff, $class) {
+            // Use the class row as the shared mutex for score entry and result submission.
+            // This prevents a submission from racing with an in-progress score save.
+            SchoolClass::whereKey($class->id)->lockForUpdate()->firstOrFail();
+
+            foreach ($validated['scores'] as $studentId => $componentScores) {
+                abort_unless(
+                    Student::whereKey($studentId)->where('class_id', $class->id)->exists(),
+                    422,
+                    'A submitted student no longer belongs to this class.'
+                );
+
+                foreach ($componentScores as $componentId => $score) {
+                    if ($score !== null && $score !== '') {
+                        ScoreEntry::updateOrCreate(
+                            [
+                                'student_id' => $studentId,
+                                'subject_id' => $validated['subject_id'],
+                                'term_id' => $validated['term_id'],
+                                'academic_session_id' => $validated['session_id'],
+                                'assessment_component_id' => $componentId,
+                            ],
+                            [
+                                'class_id' => $validated['class_id'],
+                                'score' => $score,
+                                'entered_by' => $staff->id,
+                            ]
+                        );
+                    }
+                }
+            }
+        });
 
         return back()->with('success', 'Scores saved as Draft. You can submit for approval when ready.');
     }
@@ -152,51 +179,89 @@ class ScoreController extends Controller
             'term_id' => ['required', 'integer', 'exists:terms,id'],
             'session_id' => ['required', 'integer', 'exists:academic_sessions,id'],
         ]);
-        Term::whereKey($validated['term_id'])->where('academic_session_id', $validated['session_id'])->firstOrFail();
-        $students = Student::where('class_id', $validated['class_id'])->get();
-        
-        if ($students->isEmpty()) {
-            return back()->withErrors(['error' => 'No students found in this class.']);
-        }
 
-        $staff = Staff::where('user_id', Auth::id())->first();
+        Term::whereKey($validated['term_id'])
+            ->where('academic_session_id', $validated['session_id'])
+            ->firstOrFail();
+
+        $staff = Staff::where('user_id', Auth::guard('school')->id())->first();
         abort_unless($staff, 403, 'Your staff profile is required to submit scores.');
-        $role = Auth::user()->role;
+
+        $role = Auth::guard('school')->user()->role;
         if ($role === 'class_teacher') {
             $this->authorizeTeacherAssignment($staff, $validated['class_id'], null, $validated['session_id'], $validated['term_id']);
         } else {
-            abort_unless(in_array($role, ['school_admin', 'principal', 'vice_principal', 'dean', 'hod'], true), 403, 'Only the assigned class teacher or an authorised school leader can submit class results.');
-        }
-        $staffId = $staff->id;
-
-        foreach ($students as $student) {
-            // Check if this student has any scores entered
-            $hasScores = ScoreEntry::where('student_id', $student->id)
-                ->where('class_id', $validated['class_id'])
-                ->where('term_id', $validated['term_id'])
-                ->where('academic_session_id', $validated['session_id'])
-                ->exists();
-
-            if (!$hasScores) {
-                continue; // Skip students with no scores
-            }
-
-            ResultApproval::updateOrCreate(
-                [
-                    'student_id' => $student->id,
-                    'term_id' => $validated['term_id'],
-                    'academic_session_id' => $validated['session_id'],
-                ],
-                [
-                    'class_id' => $request->class_id,
-                    'status' => 'class_teacher_pending',
-                    'submitted_by' => $staffId,
-                ]
+            abort_unless(
+                in_array($role, ['school_admin', 'principal', 'vice_principal', 'dean', 'hod'], true),
+                403,
+                'Only the assigned class teacher or an authorised school leader can submit class results.'
             );
         }
 
-        return back()->with('success', 'Scores submitted for approval!');
+        $submittedCount = DB::connection('tenant_sqlite')->transaction(function () use ($validated, $staff) {
+            // Match the lock used by score entry so a submission sees a stable set of scores.
+            $class = SchoolClass::whereKey($validated['class_id'])->lockForUpdate()->firstOrFail();
+            $students = Student::where('class_id', $class->id)->orderBy('id')->get();
+
+            if ($students->isEmpty()) {
+                return 0;
+            }
+
+            $submitted = 0;
+
+            foreach ($students as $student) {
+                $hasScores = ScoreEntry::where('student_id', $student->id)
+                    ->where('class_id', $class->id)
+                    ->where('term_id', $validated['term_id'])
+                    ->where('academic_session_id', $validated['session_id'])
+                    ->exists();
+
+                if (! $hasScores) {
+                    continue;
+                }
+
+                $approval = ResultApproval::query()
+                    ->where('student_id', $student->id)
+                    ->where('term_id', $validated['term_id'])
+                    ->where('academic_session_id', $validated['session_id'])
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($approval && $approval->status !== 'draft') {
+                    // Repeated submission must never rewind an approval already in progress or published.
+                    continue;
+                }
+
+                if ($approval) {
+                    $approval->update([
+                        'class_id' => $class->id,
+                        'status' => 'class_teacher_pending',
+                        'submitted_by' => $staff->id,
+                    ]);
+                } else {
+                    ResultApproval::create([
+                        'student_id' => $student->id,
+                        'class_id' => $class->id,
+                        'term_id' => $validated['term_id'],
+                        'academic_session_id' => $validated['session_id'],
+                        'status' => 'class_teacher_pending',
+                        'submitted_by' => $staff->id,
+                    ]);
+                }
+
+                $submitted++;
+            }
+
+            return $submitted;
+        });
+
+        if ($submittedCount === 0) {
+            return back()->withErrors(['error' => 'No new student results were available for submission. Existing approval stages were left unchanged.']);
+        }
+
+        return back()->with('success', $submittedCount . ' student result(s) submitted for approval.');
     }
+
     private function authorizeTeacherAssignment(Staff $staff, int $classId, ?int $subjectId, int $sessionId, int $termId): void
     {
         $role = Auth::user()->role;
