@@ -32,14 +32,14 @@ class FeeController extends Controller
             'invoiced' => round((float) Invoice::sum('total_amount'), 2),
             'collected' => round((float) Invoice::sum('amount_paid'), 2),
             'outstanding' => round((float) Invoice::sum('balance'), 2),
-            'expenses_paid' => round((float) DB::table('school_expenses')->where('status', 'paid')->sum('amount'), 2),
-            'expenses_unpaid' => round((float) DB::table('school_expenses')->where('status', 'unpaid')->sum('amount'), 2),
+            'expenses_paid' => round((float) DB::connection('tenant_sqlite')->table('school_expenses')->where('status', 'paid')->sum('amount'), 2),
+            'expenses_unpaid' => round((float) DB::connection('tenant_sqlite')->table('school_expenses')->where('status', 'unpaid')->sum('amount'), 2),
             'net_cash_position' => round(
                 (float) Invoice::sum('amount_paid')
-                - (float) DB::table('school_expenses')->where('status', 'paid')->sum('amount'),
+                - (float) DB::connection('tenant_sqlite')->table('school_expenses')->where('status', 'paid')->sum('amount'),
                 2
             ),
-            'pending_refunds' => round((float) DB::table('payment_refunds')->where('status', 'pending')->sum('amount'), 2),
+            'pending_refunds' => round((float) DB::connection('tenant_sqlite')->table('payment_refunds')->where('status', 'pending')->sum('amount'), 2),
             'overdue_balance' => round((float) Invoice::whereNotNull('due_date')
                 ->whereDate('due_date', '<', today())
                 ->where('balance', '>', 0)
@@ -47,10 +47,10 @@ class FeeController extends Controller
                 ->sum('balance'), 2),
         ];
 
-        $monthlyCollections = DB::table('payments as p')
+        $monthlyCollections = DB::connection('tenant_sqlite')->table('payments as p')
             ->join('invoices as i', 'i.id', '=', 'p.invoice_id')
             ->leftJoinSub(
-                DB::table('payment_refunds')
+                DB::connection('tenant_sqlite')->table('payment_refunds')
                     ->select('payment_id')
                     ->selectRaw('SUM(amount) as refunded_amount')
                     ->whereIn('status', ['approved', 'settled'])
@@ -66,7 +66,7 @@ class FeeController extends Controller
             ->get()
             ->keyBy('month_key');
 
-        $monthlyExpenses = DB::table('school_expenses')
+        $monthlyExpenses = DB::connection('tenant_sqlite')->table('school_expenses')
             ->where('status', 'paid')
             ->where('paid_at', '>=', now()->subMonths(5)->startOfMonth()->toDateString())
             ->selectRaw("strftime('%Y-%m', paid_at) as month_key")
@@ -178,13 +178,13 @@ class FeeController extends Controller
 
     private function reconciliationQuery(array $filters)
     {
-        $approvedRefundTotals = DB::table('payment_refunds')
+        $approvedRefundTotals = DB::connection('tenant_sqlite')->table('payment_refunds')
             ->select('payment_id')
             ->selectRaw('SUM(amount) as refunded_amount')
             ->whereIn('status', ['approved', 'settled'])
             ->groupBy('payment_id');
 
-        return DB::table('payments as p')
+        return DB::connection('tenant_sqlite')->table('payments as p')
             ->leftJoinSub($approvedRefundTotals, 'refund_totals', function ($join) {
                 $join->on('refund_totals.payment_id', '=', 'p.id');
             })
@@ -215,7 +215,7 @@ class FeeController extends Controller
             ELSE 'Over 90 days'
         END";
 
-        $baseQuery = DB::table('invoices as i')
+        $baseQuery = DB::connection('tenant_sqlite')->table('invoices as i')
             ->join('students as s', 's.id', '=', 'i.student_id')
             ->whereNotNull('i.due_date')
             ->whereDate('i.due_date', '<', $today)
@@ -309,7 +309,7 @@ class FeeController extends Controller
         }
         $sectionId = $class?->section_id ?? ($data['section_id'] ?? null);
 
-        $item = DB::transaction(function () use ($data, $class, $sectionId) {
+        $item = DB::connection('tenant_sqlite')->transaction(function () use ($data, $class, $sectionId) {
             $item = FeeItem::create([
             'name' => $data['name'],
             'amount' => $data['amount'],
@@ -342,7 +342,7 @@ class FeeController extends Controller
      */
     private function previouslyInvoicedFeeItemIds(int $studentId, int $sessionId, int $termId, array $feeItemIds): array
     {
-        return DB::table('invoice_items as ii')
+        return DB::connection('tenant_sqlite')->table('invoice_items as ii')
             ->join('invoices as i', 'i.id', '=', 'ii.invoice_id')
             ->where('i.student_id', $studentId)
             ->where('i.academic_session_id', $sessionId)
@@ -401,7 +401,7 @@ class FeeController extends Controller
             }
         }
 
-        $invoice = DB::transaction(function () use ($data, $student, $items) {
+        $invoice = DB::connection('tenant_sqlite')->transaction(function () use ($data, $student, $items) {
             // Recheck inside the transaction to catch a concurrent invoice attempt.
             $duplicateIds = $this->previouslyInvoicedFeeItemIds(
                 (int) $student->id,
@@ -427,7 +427,7 @@ class FeeController extends Controller
             ]);
 
             foreach ($items as $item) {
-                DB::table('invoice_items')->insert([
+                DB::connection('tenant_sqlite')->table('invoice_items')->insert([
                     'invoice_id' => $invoice->id,
                     'fee_item_id' => $item->id,
                     'amount' => $item->amount,
@@ -451,7 +451,7 @@ class FeeController extends Controller
     public function showInvoice(Invoice $invoice)
     {
         $invoice->load(['student.schoolClass', 'student.section', 'academicSession', 'term', 'items.feeItem', 'payments']);
-        $refunds = DB::table('payment_refunds')
+        $refunds = DB::connection('tenant_sqlite')->table('payment_refunds')
             ->whereIn('payment_id', $invoice->payments->pluck('id'))
             ->orderByDesc('created_at')
             ->get()
@@ -472,7 +472,7 @@ class FeeController extends Controller
             'reference' => ['nullable', 'string', 'max:120', Rule::requiredIf(fn () => $request->input('method') === 'transfer'), Rule::unique('payments', 'reference')],
         ]);
 
-        $payment = DB::transaction(function () use ($data, $invoice) {
+        $payment = DB::connection('tenant_sqlite')->transaction(function () use ($data, $invoice) {
             $amount = round((float) $data['amount'], 2);
 
             // The conditional SQL update keeps the invoice totals and status
@@ -516,7 +516,7 @@ class FeeController extends Controller
             'reference' => ['nullable', 'string', 'max:120'],
         ]);
 
-        $refund = DB::transaction(function () use ($data, $payment) {
+        $refund = DB::connection('tenant_sqlite')->transaction(function () use ($data, $payment) {
             $recorded = Payment::whereKey($payment->id)->firstOrFail();
             $reserved = $this->reservedRefundTotals((int) $recorded->id);
             $available = $this->refundableAmount(
@@ -532,7 +532,7 @@ class FeeController extends Controller
                 ]);
             }
 
-            $id = DB::table('payment_refunds')->insertGetId([
+            $id = DB::connection('tenant_sqlite')->table('payment_refunds')->insertGetId([
                 'payment_id' => $recorded->id,
                 'amount' => $amount,
                 'reason' => $data['reason'],
@@ -551,7 +551,7 @@ class FeeController extends Controller
                 'reason' => $data['reason'],
             ]);
 
-            return DB::table('payment_refunds')->find($id);
+            return DB::connection('tenant_sqlite')->table('payment_refunds')->find($id);
         });
 
         return redirect($this->schoolPath($request, '/fees/invoices/' . $payment->invoice_id))
@@ -560,8 +560,8 @@ class FeeController extends Controller
 
     public function approveRefund(Request $request, int $refund)
     {
-        $approved = DB::transaction(function () use ($refund) {
-            $record = DB::table('payment_refunds')->where('id', $refund)->first();
+        $approved = DB::connection('tenant_sqlite')->transaction(function () use ($refund) {
+            $record = DB::connection('tenant_sqlite')->table('payment_refunds')->where('id', $refund)->first();
 
             if (! $record || $record->status !== 'pending') {
                 throw ValidationException::withMessages([
@@ -582,7 +582,7 @@ class FeeController extends Controller
                 ]);
             }
 
-            $changed = DB::table('payment_refunds')
+            $changed = DB::connection('tenant_sqlite')->table('payment_refunds')
                 ->where('id', $record->id)
                 ->where('status', 'pending')
                 ->update([
@@ -626,8 +626,8 @@ class FeeController extends Controller
 
     public function rejectRefund(Request $request, int $refund)
     {
-        $payment = DB::transaction(function () use ($refund) {
-            $record = DB::table('payment_refunds')->where('id', $refund)->first();
+        $payment = DB::connection('tenant_sqlite')->transaction(function () use ($refund) {
+            $record = DB::connection('tenant_sqlite')->table('payment_refunds')->where('id', $refund)->first();
             if (! $record || $record->status !== 'pending') {
                 throw ValidationException::withMessages([
                     'refund' => 'This refund request is no longer pending.',
@@ -639,7 +639,7 @@ class FeeController extends Controller
                 abort(403, 'The person who requested a refund cannot reject their own request.');
             }
 
-            $changed = DB::table('payment_refunds')
+            $changed = DB::connection('tenant_sqlite')->table('payment_refunds')
                 ->where('id', $record->id)
                 ->where('status', 'pending')
                 ->update([
@@ -677,8 +677,8 @@ class FeeController extends Controller
             'settlement_reference' => ['required', 'string', 'min:3', 'max:120', Rule::unique('payment_refunds', 'settlement_reference')],
         ]);
 
-        $payment = DB::transaction(function () use ($refund, $data) {
-            $record = DB::table('payment_refunds')->where('id', $refund)->first();
+        $payment = DB::connection('tenant_sqlite')->transaction(function () use ($refund, $data) {
+            $record = DB::connection('tenant_sqlite')->table('payment_refunds')->where('id', $refund)->first();
             if (! $record || $record->status !== 'approved' || $record->settled_at !== null) {
                 throw ValidationException::withMessages([
                     'refund' => 'Only approved refunds that have not yet been settled can be marked as settled.',
@@ -690,7 +690,7 @@ class FeeController extends Controller
                 abort(403, 'The requester and approver cannot record settlement. A different authorized staff member must confirm the refund transfer.');
             }
 
-            $changed = DB::table('payment_refunds')
+            $changed = DB::connection('tenant_sqlite')->table('payment_refunds')
                 ->where('id', $record->id)
                 ->where('status', 'approved')
                 ->whereNull('settled_at')
@@ -748,7 +748,7 @@ class FeeController extends Controller
     {
         $sqlAmount = number_format(round($amount, 2), 2, '.', '');
 
-        return DB::table('invoices')
+        return DB::connection('tenant_sqlite')->table('invoices')
             ->where('id', $invoiceId)
             ->where('status', '!=', 'paid')
             ->where('balance', '>=', $sqlAmount)
@@ -767,7 +767,7 @@ class FeeController extends Controller
     {
         $sqlAmount = number_format(round($amount, 2), 2, '.', '');
 
-        return DB::table('invoices')
+        return DB::connection('tenant_sqlite')->table('invoices')
             ->where('id', $invoiceId)
             ->where('amount_paid', '>=', $sqlAmount)
             ->decrement('amount_paid', (float) $sqlAmount, [
@@ -779,7 +779,7 @@ class FeeController extends Controller
 
     private function reservedRefundTotals(int $paymentId): array
     {
-        $totals = DB::table('payment_refunds')
+        $totals = DB::connection('tenant_sqlite')->table('payment_refunds')
             ->where('payment_id', $paymentId)
             ->selectRaw("\n                COALESCE(SUM(CASE WHEN status IN ('approved', 'settled') THEN amount ELSE 0 END), 0) as accepted_amount,\n                COALESCE(SUM(CASE WHEN status = 'pending' THEN amount ELSE 0 END), 0) as pending_amount\n            ")
             ->first();
@@ -816,7 +816,7 @@ class FeeController extends Controller
 
     private function audit(string $action, string $type, int $id, ?array $old, ?array $new): void
     {
-        DB::table('audit_logs')->insert([
+        DB::connection('tenant_sqlite')->table('audit_logs')->insert([
             'user_id' => Auth::guard('school')->id(),
             'action' => $action,
             'entity_type' => $type,
