@@ -111,45 +111,79 @@ class ResultController extends Controller
             'term_id' => ['required', 'integer', 'exists:terms,id'],
             'session_id' => ['required', 'integer', 'exists:academic_sessions,id'],
         ]);
+
         Term::whereKey($validated['term_id'])
             ->where('academic_session_id', $validated['session_id'])
             ->firstOrFail();
-        
-        $approval = ResultApproval::where('student_id', $request->student_id)
-            ->where('term_id', $request->term_id)
-            ->where('academic_session_id', $request->session_id)
-            ->first();
 
-        if (!$approval) {
+        $staff = Staff::where('user_id', Auth::guard('school')->id())->first();
+        abort_unless($staff, 403, 'Your staff profile is required to approve results.');
+
+        $role = Auth::guard('school')->user()->role;
+
+        $message = DB::connection('tenant_sqlite')->transaction(function () use ($validated, $staff, $role) {
+            $approval = ResultApproval::query()
+                ->where('student_id', $validated['student_id'])
+                ->where('term_id', $validated['term_id'])
+                ->where('academic_session_id', $validated['session_id'])
+                ->lockForUpdate()
+                ->first();
+
+            if (! $approval) {
+                return null;
+            }
+
+            if ($role === 'class_teacher' && $approval->status === 'class_teacher_pending') {
+                $approval->update([
+                    'status' => 'hod_pending',
+                    'class_teacher_approved_by' => $staff->id,
+                ]);
+
+                return 'Approved as Class Teacher. Sent to HOD.';
+            }
+
+            if ($role === 'hod' && $approval->status === 'hod_pending') {
+                $approval->update([
+                    'status' => 'dean_pending',
+                    'hod_approved_by' => $staff->id,
+                ]);
+
+                return 'Approved as HOD. Sent to Dean.';
+            }
+
+            if ($role === 'dean' && $approval->status === 'dean_pending') {
+                $approval->update([
+                    'status' => 'principal_pending',
+                    'dean_approved_by' => $staff->id,
+                ]);
+
+                return 'Approved as Dean. Sent to Principal.';
+            }
+
+            if (in_array($role, ['principal', 'vice_principal', 'school_admin'], true)
+                && in_array($approval->status, ['principal_pending', 'dean_pending', 'hod_pending'], true)) {
+                $approval->update([
+                    'status' => 'published',
+                    'published_by' => $staff->id,
+                ]);
+
+                return 'Results Published! Parents can now view them.';
+            }
+
+            return false;
+        });
+
+        if ($message === null) {
             return back()->withErrors(['error' => 'Approval record not found.']);
         }
 
-        $staff = Staff::where('user_id', Auth::id())->first();
-        abort_unless($staff, 403, 'Your staff profile is required to approve results.');
-        $staffId = $staff->id;
-        $role = Auth::user()->role;
-
-        if ($role === 'class_teacher' && $approval->status === 'class_teacher_pending') {
-            $approval->update(['status' => 'hod_pending', 'class_teacher_approved_by' => $staffId]);
-            return back()->with('success', 'Approved as Class Teacher. Sent to HOD.');
+        if ($message === false) {
+            return back()->withErrors([
+                'error' => 'Cannot approve at current stage. Your role: ' . $role . '.',
+            ]);
         }
 
-        if ($role === 'hod' && $approval->status === 'hod_pending') {
-            $approval->update(['status' => 'dean_pending', 'hod_approved_by' => $staffId]);
-            return back()->with('success', 'Approved as HOD. Sent to Dean.');
-        }
-
-        if ($role === 'dean' && $approval->status === 'dean_pending') {
-            $approval->update(['status' => 'principal_pending', 'dean_approved_by' => $staffId]);
-            return back()->with('success', 'Approved as Dean. Sent to Principal.');
-        }
-
-        if (in_array($role, ['principal', 'vice_principal', 'school_admin']) && in_array($approval->status, ['principal_pending', 'dean_pending', 'hod_pending'])) {
-            $approval->update(['status' => 'published', 'published_by' => $staffId]);
-            return back()->with('success', 'Results Published! Parents can now view them.');
-        }
-
-        return back()->withErrors(['error' => "Cannot approve at current stage. Your role: $role. Status: {$approval->status}"]);
+        return back()->with('success', $message);
     }
 
     public function reportCard(Request $request, $studentId)
