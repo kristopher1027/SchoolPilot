@@ -18,14 +18,20 @@ class ScoreTeacherAssignmentAuthorizationTest extends TestCase
     {
         parent::setUp();
 
-        Schema::create('class_teachers', function (Blueprint $table): void {
+        config([
+            'database.connections.tenant_sqlite.database' => ':memory:',
+            'database.connections.tenant_sqlite.url' => null,
+        ]);
+        DB::purge('tenant_sqlite');
+
+        Schema::connection('tenant_sqlite')->create('class_teachers', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('staff_id');
             $table->unsignedBigInteger('class_id');
             $table->unsignedBigInteger('academic_session_id');
         });
 
-        Schema::create('teacher_subjects', function (Blueprint $table): void {
+        Schema::connection('tenant_sqlite')->create('teacher_subjects', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('staff_id');
             $table->unsignedBigInteger('class_id');
@@ -37,8 +43,9 @@ class ScoreTeacherAssignmentAuthorizationTest extends TestCase
 
     protected function tearDown(): void
     {
-        Schema::dropIfExists('teacher_subjects');
-        Schema::dropIfExists('class_teachers');
+        Schema::connection('tenant_sqlite')->dropIfExists('teacher_subjects');
+        Schema::connection('tenant_sqlite')->dropIfExists('class_teachers');
+        DB::purge('tenant_sqlite');
 
         parent::tearDown();
     }
@@ -75,7 +82,7 @@ class ScoreTeacherAssignmentAuthorizationTest extends TestCase
 
     public function test_subject_teacher_cannot_use_class_teacher_assignment_to_authorize_class_wide_submission(): void
     {
-        DB::table('class_teachers')->insert([
+        DB::connection('tenant_sqlite')->table('class_teachers')->insert([
             'staff_id' => 9,
             'class_id' => 12,
             'academic_session_id' => 3,
