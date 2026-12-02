@@ -53,7 +53,7 @@ class ScoreController extends Controller
             'The selected subject does not belong to this class section.'
         );
         Term::whereKey($termId)->where('academic_session_id', $sessionId)->firstOrFail();
-        $staff = Staff::where('user_id', Auth::id())->first();
+        $staff = Staff::where('user_id', Auth::guard('school')->id())->first();
         abort_unless($staff, 403, 'Your staff profile is required to enter scores.');
         $this->authorizeTeacherAssignment($staff, $classId, $subjectId, $sessionId, $termId);
         $students = Student::where('class_id', $classId)->get();
@@ -278,10 +278,10 @@ class ScoreController extends Controller
 
     private function authorizeTeacherAssignment(Staff $staff, int $classId, ?int $subjectId, int $sessionId, int $termId): void
     {
-        $role = Auth::user()->role;
+        $role = Auth::guard('school')->user()->role;
 
         if ($role === 'class_teacher') {
-            $assigned = DB::table('class_teachers')
+            $assigned = DB::connection('tenant_sqlite')->table('class_teachers')
                 ->where('staff_id', $staff->id)
                 ->where('class_id', $classId)
                 ->where('academic_session_id', $sessionId)
@@ -292,7 +292,7 @@ class ScoreController extends Controller
         }
 
         if ($role === 'subject_teacher') {
-            $assigned = $subjectId !== null && DB::table('teacher_subjects')
+            $assigned = $subjectId !== null && DB::connection('tenant_sqlite')->table('teacher_subjects')
                 ->where('staff_id', $staff->id)
                 ->where('class_id', $classId)
                 ->where('subject_id', $subjectId)
