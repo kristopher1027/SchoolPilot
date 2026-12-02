@@ -1,88 +1,159 @@
+# SchoolPilot
 
-# SchoolPilot 🎓
+**A multi-tenant school management platform for Nigerian nursery, primary, and secondary schools.**
 
-**SchoolPilot** is a modern, multi-tenant School Management System built specifically for the Nigerian education system. It is designed to handle the complex academic, administrative, and financial workflows of K-12 schools (Nursery, Primary, and Secondary) from a single platform.
+SchoolPilot is being developed to bring school administration, academic operations, finance, and communication into one platform. The project focuses on school-specific data isolation, role-based access, and controlled academic result publication.
 
-Built with **Laravel 11** and **Stancl/Tenancy**, SchoolPilot allows a single platform to manage multiple schools, each with its own isolated database, ensuring maximum security and data privacy.
+> **Project status:** Active development. This repository is a working software project, not a claim that every planned school-management feature is complete or production-ready. Feature availability can change as development continues.
 
----
+## Product goals
 
-## 🚀 Core Features
+- Give each school a separate workspace and data store.
+- Support school administrators, academic leaders, teachers, bursars, and parents with role-appropriate access.
+- Manage student and staff records, classes, subjects, sessions, and terms.
+- Support attendance, assessments, result review, approval, and publication.
+- Provide operational workflows for fees, expenses, payroll, library, inventory, transport, admissions, and parent communication.
+- Support school identity and public-facing school information.
 
+## Current application areas
 
-### 1. Multi-Tenant Architecture
-- **Isolated Databases:** Every school gets its own dedicated SQLite/MySQL database. Data from "Greenfield Academy" can never be seen by "Sunrise School".
-- **Automated Provisioning:** A single Artisan command (`php artisan school:create`) automatically spins up a new school, creates its database, runs all migrations, seeds default data, and creates the first admin account.
-- **Subdomain/Path Routing:** Schools are accessed via their unique slug (e.g., `/school/greenfield/login`).
+The Laravel application contains routes and controllers for the following areas. Availability and completeness should be checked in the running application before treating an area as production-ready.
 
-### 2. Role-Based Access Control (RBAC)
-SchoolPilot has strict role-based permissions to ensure users only see what they are supposed to see:
-- **Developer:** Platform-level access to create and manage schools.
-- **School Admin / Proprietor:** Full access to one school's data.
-- **Principal / Vice Principal:** Final approval of results, staff management, and high-level reporting.
-- **Dean of Studies:** Academic oversight, curriculum management, and result approval.
-- **HOD (Head of Department):** Subject-specific result approval.
-- **Class Teacher:** Result compilation, comments, and class management.
-- **Subject Teacher:** Score entry for assigned subjects only.
-- **Bursar:** Fees and payment management (Phase 2).
-- **Student / Parent:** View published report cards and results.
+| Area | Scope |
+| --- | --- |
+| School and tenant access | School registration/provisioning, tenant database resolution, school-specific URLs, and tenant-aware authentication |
+| Academic setup | Sessions, terms, classes, subjects, and teacher assignments |
+| Students and guardians | Student records, guardian relationships, and parent portal access |
+| Staff and HR | Staff records, role-based access, HR workflows, and payroll |
+| Teaching and learning | Teacher dashboards, assignments, timetables, attendance, and score entry |
+| Results | Score calculation, staged review/approval, report cards, and publication controls |
+| Finance | Fees, payments, reconciliation, expenses, and reporting |
+| School operations | Admissions, library, inventory, and transport |
+| Communication | Announcements, parent notifications, and read tracking |
+| School website | Public school pages, news, gallery, events, clubs, and registration workflows |
+| Administration | School profile/settings, reports, and exports |
 
-### 3. Academic Setup
-- **Sessions & Terms:** Configure academic sessions (e.g., 2025/2026) and terms (First, Second, Third).
-- **Sections:** Nursery, Primary, and Secondary.
-- **Classes & Subjects:** Create classes (e.g., Primary 1A, JSS 2B) and assign subjects to them.
-- **Teacher Assignments:** Assign teachers to specific classes and subjects for a given session and term.
+## Multi-tenancy and security
 
-### 4. Students & Staff Management
-- **Student Directory:** Enroll students, assign admission numbers, and track demographics.
-- **Staff Directory:** Add teachers and administrative staff with specific roles and system access.
-- **Bulk Import / Export:** (Coming soon) Upload students via Excel.
+The application uses a central SQLite database for tenant metadata and separate SQLite database files for school data in the current implementation.
 
-### 5. Modern Assessment Engine
-- **Configurable CA/Exam Structure:** Defaults to the Nigerian standard: **CA1 (10), CA2 (10), CA3 (10), Exam (70)**.
-- **Nursery Observation:** Separate assessment system for Nursery using observation-based ratings (Cognitive, Social, Motor Skills, etc.).
-- **Score Entry Grid:** Teachers enter scores for all students in their assigned classes directly from the dashboard.
+The UseSchoolDatabase middleware resolves the school slug, checks the central tenant registry, validates the configured database filename, switches the request to the selected tenant connection, and restores the previous connection after the request. The original Greenfield demo database has a compatibility path.
 
-### 6. Approval Workflow 🏆
-A complete, real-world result approval chain to prevent data tampering:
-1. **Subject Teacher** enters scores and clicks "Submit for Approval".
-2. **Class Teacher** reviews the compiled results (Total, Average, Grade, Position) and approves.
-3. **HOD** reviews and approves for their department.
-4. **Dean of Studies** reviews and approves.
-5. **Principal** adds final remarks, signature, and **Publishes** the result.
-6. **Parents/Students** can now view the final report card.
+The project includes the stancl/tenancy package and tenancy configuration. Do not interpret that dependency alone as proof that every request is initialized through Stancl's standard middleware: the current web request flow also contains application-specific tenant database resolution.
 
-### 7. Report Cards
-- **Automatic Calculations:** Total scores, WAEC grading (A1, B2, C3, etc.), average, and class positions are automatically calculated.
-- **Printable PDF:** Beautiful, print-ready report cards with school branding, student details, subject grades, and signature lines.
-- **Verification QR Code:** (Coming soon) Parents and employers can verify the authenticity of a report card online.
+Other security controls include role middleware, active-user checks, tenant-aware authentication, and parent report-card access restrictions. These controls require ongoing automated testing and security review.
 
----
+**Important:** database separation is one part of tenant isolation. Production use also requires careful review of authorization, file storage, queues, caches, backups, logging, and deployment configuration.
 
-## 🛠️ Technology Stack
+## Technology
 
-- **Framework:** Laravel 11 (PHP 8.4)
-- **Multi-Tenancy:** `stancl/tenancy` (Database-per-tenant)
-- **Database:** SQLite (for development) / MySQL (for production)
-- **Frontend:** Laravel Blade + Tailwind CSS (via CDN)
-- **Authentication:** Laravel Native Auth with Session
-- **PDF Generation:** Browser Print (Phase 1) / DomPDF (Phase 2)
+| Area | Technology |
+| --- | --- |
+| Backend framework | Laravel 13 |
+| Language/runtime | PHP 8.3+ |
+| Tenancy dependency | stancl/tenancy 3.x, alongside application-specific tenant resolution |
+| Current tenant storage | SQLite database files |
+| Frontend | Laravel Blade and Tailwind CSS |
+| Authentication | Laravel session authentication with a school guard |
+| Tests | PHPUnit / Laravel test suite |
+| Deployment | Render (demo deployment) |
 
----
+The dependency versions are defined in schoolpilot/composer.json. Check that file for the exact current constraints.
 
-## 📦 Installation & Setup
+## Repository layout
 
-### Prerequisites
-- PHP 8.2 or higher
+The Laravel application lives in the schoolpilot/ directory:
+
+```text
+SchoolPilot/
+├── README.md
+└── schoolpilot/
+    ├── app/
+    ├── bootstrap/
+    ├── config/
+    ├── database/
+    ├── docs/
+    ├── resources/
+    ├── routes/
+    ├── tests/
+    ├── composer.json
+    └── artisan
+```
+
+## Getting started
+
+### Requirements
+
+- PHP 8.3 or newer
 - Composer
-- SQLite or MySQL
+- Node.js and npm
+- SQLite for the current local tenant-database setup
 
-### Step 1: Clone the repository
+### Install dependencies
+
 ```bash
-git clone https://github.com/kristopher1027/schoolpilot.git
 cd schoolpilot
+composer install
+cp .env.example .env
+php artisan key:generate
+npm install
+npm run build
+```
 
+Configure the environment for your local database and tenant database directory before running migrations or creating a school. Use the repository's current environment example and deployment documentation as the source of truth for required variables.
 
-## Deployment
+### Run the application
 
-For the current Docker-based Render deployment, persistent SQLite storage, environment variables, demo versus real-school startup, and the production smoke-test checklist, see [Render Deployment Guide](docs/RENDER_DEPLOYMENT.md).
+```bash
+php artisan serve
+```
+
+Run the test suite:
+
+```bash
+php artisan test
+```
+
+If running the tests locally, use a test environment and never point test commands at a live school database.
+
+## Demo
+
+The project has a hosted demo:
+
+- [SchoolPilot demo](https://schoolpilot-demo.onrender.com)
+
+A demo environment is for evaluation and may not have the same persistence, capacity, or operational guarantees as a production school deployment.
+
+## Development practices
+
+The project is developed incrementally, with emphasis on:
+
+- Tenant isolation and authorization boundaries
+- Automated feature and regression tests
+- Safe handling of school and student information
+- Consistent database migrations and tenant provisioning
+- Clear workflows for academic review and result publication
+- Usable interfaces for school administrators, staff, and parents
+
+## Roadmap
+
+The next improvements should be driven by verified gaps in the application and test suite, including:
+
+- Completing and documenting tenant onboarding and lifecycle management
+- Strengthening tenant isolation across files, queues, cache, and backups
+- Expanding end-to-end coverage for finance, payroll, attendance, and parent workflows
+- Improving deployment observability, recovery, and production operations
+- Maintaining accurate setup and administrator documentation
+
+## Author
+
+**Christopher Okoh**
+
+- [GitHub](https://github.com/kristopher1027)
+- [LinkedIn](https://www.linkedin.com/in/christopher-okoh-391933430/)
+- [Portfolio](https://christopher-okoh.vercel.app/)
+- [Email](mailto:xtopher1027@gmail.com)
+
+---
+
+*Built through practical iteration, testing, and continuous learning.*
