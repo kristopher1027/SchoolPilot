@@ -39,7 +39,7 @@ class ResultApprovalTransitionIntegrityTest extends TestCase
         $helperStart = strpos($source, 'private function authorizeTeacherAssignment', $submitStart);
         $method = substr($source, $submitStart, $helperStart - $submitStart);
 
-        $this->assertStringContainsString("Subject::where('section_id', $class->section_id)", $method);
+        $this->assertStringContainsString('Subject::where("section_id", $class->section_id)', $method);
         $this->assertStringContainsString("->where('is_active', true)", $method);
         $this->assertStringContainsString("->where('type', '!=', 'observation')", $method);
         $this->assertStringContainsString('Every student must have scores for all active assessment components in every subject', $method);
