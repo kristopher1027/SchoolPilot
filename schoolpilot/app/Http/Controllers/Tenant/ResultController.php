@@ -64,11 +64,17 @@ class ResultController extends Controller
             $subjectScores = [];
 
             foreach ($subjects as $subject) {
-                $scores = ScoreEntry::where('student_id', $student->id)
-                    ->where('subject_id', $subject->id)
-                    ->where('term_id', $termId)
-                    ->where('class_id', $classId)
-                    ->where('academic_session_id', $sessionId)
+                $scores = ScoreEntry::query()
+                    ->join('assessment_components', 'assessment_components.id', '=', 'score_entries.assessment_component_id')
+                    ->where('score_entries.student_id', $student->id)
+                    ->where('score_entries.subject_id', $subject->id)
+                    ->where('score_entries.term_id', $termId)
+                    ->where('score_entries.class_id', $classId)
+                    ->where('score_entries.academic_session_id', $sessionId)
+                    ->where('assessment_components.section_id', $class->section_id)
+                    ->where('assessment_components.is_active', true)
+                    ->where('assessment_components.type', '!=', 'observation')
+                    ->select('score_entries.*')
                     ->get();
 
                 $subjectTotal = $scores->sum('score');
@@ -235,11 +241,17 @@ class ResultController extends Controller
         $subjectScores = [];
         $totalScore = 0;
         foreach ($subjects as $subject) {
-            $scores = ScoreEntry::where('student_id', $student->id)
-                ->where('class_id', $class->id)
-                ->where('subject_id', $subject->id)
-                ->where('term_id', $termId)
-                ->where('academic_session_id', $sessionId)
+            $scores = ScoreEntry::query()
+                ->join('assessment_components', 'assessment_components.id', '=', 'score_entries.assessment_component_id')
+                ->where('score_entries.student_id', $student->id)
+                ->where('score_entries.class_id', $class->id)
+                ->where('score_entries.subject_id', $subject->id)
+                ->where('score_entries.term_id', $termId)
+                ->where('score_entries.academic_session_id', $sessionId)
+                ->where('assessment_components.section_id', $class->section_id)
+                ->where('assessment_components.is_active', true)
+                ->where('assessment_components.type', '!=', 'observation')
+                ->select('score_entries.*')
                 ->get();
             $subjectTotal = $scores->sum('score');
             $totalScore += $subjectTotal;
