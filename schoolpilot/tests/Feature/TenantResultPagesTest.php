@@ -301,6 +301,15 @@ class TenantResultPagesTest extends TestCase
         return [$parentUserId, $ownStudentId, $otherStudentId, $termId, $sessionId];
     }
 
+    public function test_result_calculation_uses_only_active_non_observation_components(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/ResultController.php'));
+
+        $this->assertSame(2, substr_count($source, "->where('assessment_components.is_active', true)"));
+        $this->assertSame(2, substr_count($source, "->where('assessment_components.type', '!=', 'observation')"));
+        $this->assertSame(2, substr_count($source, "->where('assessment_components.section_id', $class->section_id)"));
+    }
+
     public function test_results_page_uses_the_active_tenant_url_and_school_profile(): void
     {
         $this->get('/school/results-test/results')
