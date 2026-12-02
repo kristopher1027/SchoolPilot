@@ -20,9 +20,9 @@ class ResultController extends Controller
 {
     public function index()
     {
-        $classes = SchoolClass::on('tenant_sqlite')->all();
-        $terms = Term::on('tenant_sqlite')->all();
-        $sessions = AcademicSession::on('tenant_sqlite')->all();
+        $classes = SchoolClass::on('tenant_sqlite')->get();
+        $terms = Term::on('tenant_sqlite')->get();
+        $sessions = AcademicSession::on('tenant_sqlite')->get();
         $schoolProfile = DB::connection('tenant_sqlite')->table('settings')->pluck('value', 'key');
 
         return view('tenant.results.index', compact('classes', 'terms', 'sessions', 'schoolProfile'));
