@@ -57,6 +57,19 @@ class ReportAnalyticsAccessTest extends TestCase
         $this->assertArrayNotHasKey('staff', $visible);
     }
 
+
+    public function test_report_queries_and_filter_validation_use_the_active_tenant_database(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/ReportController.php'));
+
+        $this->assertStringNotContainsString('DB::table(', $source);
+        $this->assertStringContainsString("DB::connection('tenant_sqlite')->table(", $source);
+        $this->assertStringContainsString("Schema::connection('tenant_sqlite')->hasTable(", $source);
+        $this->assertStringContainsString("'exists:tenant_sqlite.academic_sessions,id'", $source);
+        $this->assertStringContainsString("'exists:tenant_sqlite.terms,id'", $source);
+        $this->assertStringContainsString("'exists:tenant_sqlite.classes,id'", $source);
+    }
+
     public function test_csv_export_escapes_spreadsheet_formula_prefixes(): void
     {
         $controller = new ReportController();
