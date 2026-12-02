@@ -59,6 +59,7 @@ class ScoreController extends Controller
         $students = Student::where('class_id', $classId)->get();
         $sectionId = $class->section_id;
         $components = AssessmentComponent::where('section_id', $sectionId)
+            ->where('is_active', true)
             ->where('type', '!=', 'observation')
             ->where(function ($query) use ($subjectId) {
                 $query->whereNull('subject_id')->orWhere('subject_id', $subjectId);
@@ -116,6 +117,7 @@ class ScoreController extends Controller
                 abort_unless(
                     ctype_digit((string) $componentId) && AssessmentComponent::whereKey($componentId)
                         ->where('section_id', $class->section_id)
+                        ->where('is_active', true)
                         ->where('type', '!=', 'observation')
                         ->where(function ($query) use ($validated) {
                             $query->whereNull('subject_id')->orWhere('subject_id', $validated['subject_id']);
@@ -221,19 +223,54 @@ class ScoreController extends Controller
                 return 0;
             }
 
+            $subjects = Subject::where('section_id', $class->section_id)->orderBy('id')->get();
+            abort_unless($subjects->isNotEmpty(), 422, 'No subjects are configured for this class section.');
+
+            $componentsBySubject = [];
+            foreach ($subjects as $subject) {
+                $components = AssessmentComponent::where('section_id', $class->section_id)
+                    ->where('is_active', true)
+                    ->where('type', '!=', 'observation')
+                    ->where(function ($query) use ($subject) {
+                        $query->whereNull('subject_id')->orWhere('subject_id', $subject->id);
+                    })
+                    ->orderBy('display_order')
+                    ->get();
+
+                abort_unless(
+                    $components->isNotEmpty(),
+                    422,
+                    'Assessment components must be configured for every subject before results can be submitted.'
+                );
+
+                $componentsBySubject[$subject->id] = $components;
+            }
+
+            // A class result is approved as one student report, so require a complete
+            // set of active assessment scores across every subject before submission.
+            foreach ($students as $student) {
+                foreach ($subjects as $subject) {
+                    $requiredComponentIds = $componentsBySubject[$subject->id]->pluck('id')->all();
+                    $recordedComponentIds = ScoreEntry::where('student_id', $student->id)
+                        ->where('class_id', $class->id)
+                        ->where('subject_id', $subject->id)
+                        ->where('term_id', $validated['term_id'])
+                        ->where('academic_session_id', $validated['session_id'])
+                        ->whereIn('assessment_component_id', $requiredComponentIds)
+                        ->pluck('assessment_component_id')
+                        ->all();
+
+                    abort_unless(
+                        count(array_unique($recordedComponentIds)) === count($requiredComponentIds),
+                        422,
+                        'Every student must have scores for all active assessment components in every subject before class results can be submitted.'
+                    );
+                }
+            }
+
             $submitted = 0;
 
             foreach ($students as $student) {
-                $hasScores = ScoreEntry::where('student_id', $student->id)
-                    ->where('class_id', $class->id)
-                    ->where('term_id', $validated['term_id'])
-                    ->where('academic_session_id', $validated['session_id'])
-                    ->exists();
-
-                if (! $hasScores) {
-                    continue;
-                }
-
                 $approval = ResultApproval::query()
                     ->where('student_id', $student->id)
                     ->where('term_id', $validated['term_id'])
