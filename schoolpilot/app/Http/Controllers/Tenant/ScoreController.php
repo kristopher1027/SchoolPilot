@@ -141,6 +141,20 @@ class ScoreController extends Controller
             // This prevents a submission from racing with an in-progress score save.
             SchoolClass::whereKey($class->id)->lockForUpdate()->firstOrFail();
 
+            $lockedStudentIds = array_map('intval', array_keys($validated['scores']));
+            $hasSubmittedResults = ResultApproval::query()
+                ->whereIn('student_id', $lockedStudentIds)
+                ->where('term_id', $validated['term_id'])
+                ->where('academic_session_id', $validated['session_id'])
+                ->where('status', '!=', 'draft')
+                ->exists();
+
+            abort_unless(
+                ! $hasSubmittedResults,
+                409,
+                'Scores cannot be changed after submission for approval. Request that an authorised school leader reopens the results.'
+            );
+
             foreach ($validated['scores'] as $studentId => $componentScores) {
                 abort_unless(
                     Student::whereKey($studentId)->where('class_id', $class->id)->exists(),
