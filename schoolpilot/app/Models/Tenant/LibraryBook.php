@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class LibraryBook extends Model
 {
+    /** Library records belong to the active school's database. */
+    protected $connection = 'tenant_sqlite';
+
     protected $fillable = [
         'category_id', 'title', 'author', 'isbn', 'publisher',
         'edition', 'publication_year', 'description',
