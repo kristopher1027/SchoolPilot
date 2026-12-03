@@ -47,7 +47,7 @@ class AcademicController extends Controller
     public function storeTerm(Request $request)
     {
         $validated = $request->validate([
-            'academic_session_id' => ['required', 'integer', 'exists:academic_sessions,id'],
+            'academic_session_id' => ['required', 'integer', 'exists:tenant_sqlite.academic_sessions,id'],
             'name' => ['required', 'in:First Term,Second Term,Third Term'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
@@ -90,7 +90,7 @@ class AcademicController extends Controller
     {
         $session = AcademicSession::findOrFail($request->route('session'));
 
-        DB::transaction(function () use ($session): void {
+        DB::connection('tenant_sqlite')->transaction(function () use ($session): void {
             AcademicSession::query()->update(['is_current' => false]);
             Term::query()->update(['is_current' => false]);
             $session->update(['is_current' => true]);
@@ -109,7 +109,7 @@ class AcademicController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($term): void {
+        DB::connection('tenant_sqlite')->transaction(function () use ($term): void {
             Term::query()->update(['is_current' => false]);
             $term->update(['is_current' => true]);
         });
@@ -120,7 +120,7 @@ class AcademicController extends Controller
     public function storeClass(Request $request)
     {
         $validated = $request->validate([
-            'section_id' => ['required', 'integer', 'exists:sections,id'],
+            'section_id' => ['required', 'integer', 'exists:tenant_sqlite.sections,id'],
             'name' => ['required', 'string', 'max:100'],
             'level' => ['required', 'integer', 'min:1', 'max:20'],
         ]);
@@ -144,7 +144,7 @@ class AcademicController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'section_id' => ['nullable', 'integer', 'exists:sections,id'],
+            'section_id' => ['nullable', 'integer', 'exists:tenant_sqlite.sections,id'],
         ]);
         $name = trim($validated['name']);
         $duplicates = Subject::whereRaw('LOWER(name) = ?', [strtolower($name)]);
