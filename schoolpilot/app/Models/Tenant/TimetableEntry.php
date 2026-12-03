@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class TimetableEntry extends Model
 {
+    /** Academic records belong to the active school's tenant database. */
+    protected $connection = 'tenant_sqlite';
+
     protected $fillable = [
         'class_id', 'subject_id', 'staff_id', 'academic_session_id',
         'term_id', 'day_of_week', 'start_time', 'end_time', 'room',
