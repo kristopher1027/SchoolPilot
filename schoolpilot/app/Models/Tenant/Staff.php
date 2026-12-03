@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class Staff extends Model
 {
+    /** Records belong to the active school's tenant database. */
+    protected $connection = 'tenant_sqlite';
+
     protected $fillable = [
         'user_id', 'staff_no', 'designation', 'date_hired', 'qualification', 'address'
     ];
