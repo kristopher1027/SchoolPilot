@@ -21,7 +21,7 @@ class LibraryController extends Controller
     {
         $request->validate([
             'search' => ['nullable', 'string', 'max:120'],
-            'category_id' => ['nullable', 'integer', 'exists:library_categories,id'],
+            'category_id' => ['nullable', 'integer', 'exists:tenant_sqlite.library_categories,id'],
             'status' => ['nullable', Rule::in(['available', 'issued', 'overdue'])],
         ]);
 
@@ -57,7 +57,7 @@ class LibraryController extends Controller
     public function storeCategory(Request $request)
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:120', 'unique:library_categories,name'],
+            'name' => ['required', 'string', 'max:120', 'unique:tenant_sqlite.library_categories,name'],
             'description' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -71,8 +71,8 @@ class LibraryController extends Controller
         $data = $request->validate([
             'title' => ['required', 'string', 'max:200'],
             'author' => ['required', 'string', 'max:160'],
-            'category_id' => ['nullable', 'integer', 'exists:library_categories,id'],
-            'isbn' => ['nullable', 'string', 'max:32', 'unique:library_books,isbn'],
+            'category_id' => ['nullable', 'integer', 'exists:tenant_sqlite.library_categories,id'],
+            'isbn' => ['nullable', 'string', 'max:32', 'unique:tenant_sqlite.library_books,isbn'],
             'publisher' => ['nullable', 'string', 'max:160'],
             'edition' => ['nullable', 'string', 'max:80'],
             'publication_year' => ['nullable', 'integer', 'min:1000', 'max:' . (now()->year + 1)],
@@ -91,7 +91,7 @@ class LibraryController extends Controller
             }
         }
 
-        DB::transaction(function () use ($data, $accessionNumbers) {
+        DB::connection('tenant_sqlite')->transaction(function () use ($data, $accessionNumbers) {
             $book = LibraryBook::create(collect($data)->except('accession_numbers')->all());
             foreach ($accessionNumbers as $accessionNo) {
                 $book->copies()->create(['accession_no' => trim($accessionNo)]);
@@ -104,7 +104,7 @@ class LibraryController extends Controller
     public function issue(Request $request)
     {
         $data = $request->validate([
-            'copy_id' => ['required', 'integer', 'exists:library_copies,id'],
+            'copy_id' => ['required', 'integer', 'exists:tenant_sqlite.library_copies,id'],
             'member' => ['required', 'regex:/^(student|staff):[0-9]+$/'],
             'due_at' => ['required', 'date', 'after_or_equal:today'],
         ]);
@@ -118,7 +118,7 @@ class LibraryController extends Controller
             return back()->withErrors(['member_id' => 'Select an active student or valid staff member.'])->withInput();
         }
 
-        DB::transaction(function () use ($data, $memberType, $memberId) {
+        DB::connection('tenant_sqlite')->transaction(function () use ($data, $memberType, $memberId) {
             $copy = LibraryCopy::whereKey($data['copy_id'])->lockForUpdate()->firstOrFail();
             $book = LibraryBook::whereKey($copy->book_id)->lockForUpdate()->firstOrFail();
             abort_unless($copy->status === 'available', 422, 'This copy is not currently available.');
@@ -158,7 +158,7 @@ class LibraryController extends Controller
             'fine_paid' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
         ]);
 
-        DB::transaction(function () use ($loan, $data) {
+        DB::connection('tenant_sqlite')->transaction(function () use ($loan, $data) {
             $loan = LibraryLoan::whereKey($loan->id)->lockForUpdate()->firstOrFail();
             abort_if($loan->returned_at !== null, 422, 'This loan has already been returned.');
             $copy = LibraryCopy::whereKey($loan->copy_id)->lockForUpdate()->firstOrFail();
@@ -186,7 +186,7 @@ class LibraryController extends Controller
             'due_at' => ['required', 'date', 'after:today'],
         ]);
 
-        DB::transaction(function () use ($loan, $data) {
+        DB::connection('tenant_sqlite')->transaction(function () use ($loan, $data) {
             $loan = LibraryLoan::whereKey($loan->id)->lockForUpdate()->firstOrFail();
             abort_if($loan->returned_at !== null, 422, 'A returned loan cannot be renewed.');
             $copy = LibraryCopy::whereKey($loan->copy_id)->lockForUpdate()->firstOrFail();
@@ -205,7 +205,7 @@ class LibraryController extends Controller
     public function reserve(Request $request)
     {
         $data = $request->validate([
-            'book_id' => ['required', 'integer', 'exists:library_books,id'],
+            'book_id' => ['required', 'integer', 'exists:tenant_sqlite.library_books,id'],
             'member' => ['required', 'regex:/^(student|staff):[0-9]+$/'],
         ]);
 
@@ -219,7 +219,7 @@ class LibraryController extends Controller
         }
 
         $alreadyReserved = false;
-        DB::transaction(function () use ($data, $memberType, $memberId, &$alreadyReserved) {
+        DB::connection('tenant_sqlite')->transaction(function () use ($data, $memberType, $memberId, &$alreadyReserved) {
             LibraryBook::whereKey($data['book_id'])->lockForUpdate()->firstOrFail();
             $alreadyReserved = LibraryReservation::where('book_id', $data['book_id'])
                 ->where('member_type', $memberType)
