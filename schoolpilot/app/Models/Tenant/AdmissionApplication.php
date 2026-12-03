@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class AdmissionApplication extends Model
 {
+    protected $connection = 'tenant_sqlite';
+
     protected $fillable = [
         'application_no', 'first_name', 'last_name', 'middle_name', 'gender',
         'date_of_birth', 'section_id', 'class_id', 'guardian_name', 'guardian_email',
