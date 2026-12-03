@@ -58,11 +58,11 @@ class TimetableController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'class_id' => ['required', 'integer', 'exists:classes,id'],
-            'subject_id' => ['required', 'integer', 'exists:subjects,id'],
-            'staff_id' => ['required', 'integer', 'exists:staff,id'],
-            'academic_session_id' => ['required', 'integer', 'exists:academic_sessions,id'],
-            'term_id' => ['required', 'integer', 'exists:terms,id'],
+            'class_id' => ['required', 'integer', 'exists:tenant_sqlite.classes,id'],
+            'subject_id' => ['required', 'integer', 'exists:tenant_sqlite.subjects,id'],
+            'staff_id' => ['required', 'integer', 'exists:tenant_sqlite.staff,id'],
+            'academic_session_id' => ['required', 'integer', 'exists:tenant_sqlite.academic_sessions,id'],
+            'term_id' => ['required', 'integer', 'exists:tenant_sqlite.terms,id'],
             'day_of_week' => ['required', 'in:Monday,Tuesday,Wednesday,Thursday,Friday,Saturday'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
@@ -93,7 +93,7 @@ class TimetableController extends Controller
             throw ValidationException::withMessages(['staff_id' => 'Only active staff can be scheduled.']);
         }
 
-        $assignment = DB::table('teacher_subjects')
+        $assignment = DB::connection('tenant_sqlite')->table('teacher_subjects')
             ->where('staff_id', $data['staff_id'])
             ->where('class_id', $data['class_id'])
             ->where('subject_id', $data['subject_id'])

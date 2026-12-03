@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class AcademicSession extends Model
 {
+    /** Academic records belong to the active school's tenant database. */
+    protected $connection = 'tenant_sqlite';
+
     protected $fillable = ['name', 'start_date', 'end_date', 'is_current'];
 
     protected $casts = [
