@@ -19,8 +19,8 @@ class StaffHrController extends Controller
     {
         $data = $request->validate(['date' => ['nullable', 'date']]);
         $date = $data['date'] ?? now()->toDateString();
-        $staff = Staff::with('user')->whereHas('user', fn ($q) => $q->where('is_active', true))->orderBy('staff_no')->get();
-        $records = DB::table('staff_attendance_records')->where('attendance_date', $date)->get()->keyBy('staff_id');
+        $staff = Staff::on('tenant_sqlite')->with('user')->whereHas('user', fn ($q) => $q->where('is_active', true))->orderBy('staff_no')->get();
+        $records = DB::connection('tenant_sqlite')->table('staff_attendance_records')->where('attendance_date', $date)->get()->keyBy('staff_id');
         $summary = [
             'present' => $records->where('status', 'present')->count(),
             'absent' => $records->where('status', 'absent')->count(),
@@ -70,8 +70,8 @@ class StaffHrController extends Controller
         }
 
         $actor = Auth::guard('school')->user();
-        $saved = DB::transaction(function () use ($data, $actor) {
-            $activeStaff = Staff::query()
+        $saved = DB::connection('tenant_sqlite')->transaction(function () use ($data, $actor) {
+            $activeStaff = Staff::on('tenant_sqlite')
                 ->whereHas('user', fn ($query) => $query->where('is_active', true))
                 ->orderBy('id')
                 ->lockForUpdate()
@@ -89,8 +89,8 @@ class StaffHrController extends Controller
 
             foreach ($data['statuses'] as $staffId => $status) {
                 $key = ['staff_id' => $staffId, 'attendance_date' => $data['attendance_date']];
-                $exists = DB::table('staff_attendance_records')->where($key)->exists();
-                DB::table('staff_attendance_records')->updateOrInsert($key, [
+                $exists = DB::connection('tenant_sqlite')->table('staff_attendance_records')->where($key)->exists();
+                DB::connection('tenant_sqlite')->table('staff_attendance_records')->updateOrInsert($key, [
                     'status' => $status,
                     'check_in' => $data['check_in'][$staffId] ?? null,
                     'check_out' => $data['check_out'][$staffId] ?? null,
@@ -122,14 +122,14 @@ class StaffHrController extends Controller
     {
         $user = Auth::guard('school')->user();
         $isManager = in_array($user->role, self::MANAGERS, true);
-        $staffProfile = Staff::where('user_id', $user->id)->first();
+        $staffProfile = Staff::on('tenant_sqlite')->where('user_id', $user->id)->first();
 
         if (! $isManager && ! $staffProfile) {
             abort(403, 'A staff profile is required to use the leave portal.');
         }
 
-        $types = DB::table('staff_leave_types')->where('is_active', true)->orderBy('name')->get();
-        $requests = DB::table('staff_leave_requests as lr')
+        $types = DB::connection('tenant_sqlite')->table('staff_leave_types')->where('is_active', true)->orderBy('name')->get();
+        $requests = DB::connection('tenant_sqlite')->table('staff_leave_requests as lr')
             ->join('staff as s', 's.id', '=', 'lr.staff_id')
             ->join('users as u', 'u.id', '=', 's.user_id')
             ->join('staff_leave_types as lt', 'lt.id', '=', 'lr.leave_type_id')
@@ -141,7 +141,7 @@ class StaffHrController extends Controller
         if ($staffProfile) {
             $year = now()->year;
             $balances = $types->map(function ($type) use ($staffProfile, $year) {
-                $used = DB::table('staff_leave_requests')
+                $used = DB::connection('tenant_sqlite')->table('staff_leave_requests')
                     ->where('staff_id', $staffProfile->id)
                     ->where('leave_type_id', $type->id)
                     ->where('status', 'approved')
@@ -163,13 +163,13 @@ class StaffHrController extends Controller
     public function storeLeaveType(Request $request)
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:100', 'unique:staff_leave_types,name'],
+            'name' => ['required', 'string', 'max:100', 'unique:tenant_sqlite.staff_leave_types,name'],
             'annual_days' => ['required', 'integer', 'min:0', 'max:365'],
             'is_paid' => ['required', 'boolean'],
             'requires_approval' => ['required', 'boolean'],
         ]);
 
-        $id = DB::table('staff_leave_types')->insertGetId([
+        $id = DB::connection('tenant_sqlite')->table('staff_leave_types')->insertGetId([
             'name' => $data['name'],
             'annual_days' => $data['annual_days'],
             'is_paid' => $data['is_paid'],
@@ -188,7 +188,7 @@ class StaffHrController extends Controller
         $user = Auth::guard('school')->user();
         $staff = Staff::where('user_id', $user->id)->firstOrFail();
         $data = $request->validate([
-            'leave_type_id' => ['required', 'integer', 'exists:staff_leave_types,id'],
+            'leave_type_id' => ['required', 'integer', 'exists:tenant_sqlite.staff_leave_types,id'],
             'start_date' => ['required', 'date', 'after_or_equal:today'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'reason' => ['required', 'string', 'min:5', 'max:3000'],
@@ -205,17 +205,17 @@ class StaffHrController extends Controller
             return back()->withErrors(['end_date' => 'The selected period contains no working days.'])->withInput();
         }
 
-        $result = DB::transaction(function () use ($staff, $user, $data, $start, $days, $request) {
+        $result = DB::connection('tenant_sqlite')->transaction(function () use ($staff, $user, $data, $start, $days, $request) {
             // Serialize leave submissions and approvals for this staff member.
-            DB::table('staff')->where('id', $staff->id)->lockForUpdate()->first();
+            DB::connection('tenant_sqlite')->table('staff')->where('id', $staff->id)->lockForUpdate()->first();
 
-            $type = DB::table('staff_leave_types')
+            $type = DB::connection('tenant_sqlite')->table('staff_leave_types')
                 ->where('id', $data['leave_type_id'])->where('is_active', true)->first();
             if (! $type) {
                 return ['error' => 'The selected leave type is no longer active.'];
             }
 
-            $overlap = DB::table('staff_leave_requests')->where('staff_id', $staff->id)
+            $overlap = DB::connection('tenant_sqlite')->table('staff_leave_requests')->where('staff_id', $staff->id)
                 ->whereIn('status', ['pending', 'approved'])
                 ->whereDate('start_date', '<=', $data['end_date'])
                 ->whereDate('end_date', '>=', $data['start_date'])->exists();
@@ -224,7 +224,7 @@ class StaffHrController extends Controller
             }
 
             if ($type->is_paid) {
-                $used = DB::table('staff_leave_requests')->where('staff_id', $staff->id)
+                $used = DB::connection('tenant_sqlite')->table('staff_leave_requests')->where('staff_id', $staff->id)
                     ->where('leave_type_id', $type->id)->where('status', 'approved')
                     ->whereYear('start_date', $start->year)->sum('days_requested');
                 if ($used + $days > $type->annual_days) {
@@ -233,7 +233,7 @@ class StaffHrController extends Controller
             }
 
             $status = $type->requires_approval ? 'pending' : 'approved';
-            $id = DB::table('staff_leave_requests')->insertGetId([
+            $id = DB::connection('tenant_sqlite')->table('staff_leave_requests')->insertGetId([
                 'staff_id' => $staff->id,
                 'leave_type_id' => $type->id,
                 'start_date' => $data['start_date'],
@@ -272,33 +272,33 @@ class StaffHrController extends Controller
         ]);
         $actor = Auth::guard('school')->user();
 
-        DB::transaction(function () use ($leave, $data, $actor, $request) {
-            $pending = DB::table('staff_leave_requests')->where('id', $leave)->first();
+        DB::connection('tenant_sqlite')->transaction(function () use ($leave, $data, $actor, $request) {
+            $pending = DB::connection('tenant_sqlite')->table('staff_leave_requests')->where('id', $leave)->first();
             abort_unless($pending, 404);
 
             // Use the same staff-first lock order as leave submissions.
-            DB::table('staff')->where('id', $pending->staff_id)->lockForUpdate()->first();
-            $application = DB::table('staff_leave_requests')->where('id', $leave)->lockForUpdate()->first();
+            DB::connection('tenant_sqlite')->table('staff')->where('id', $pending->staff_id)->lockForUpdate()->first();
+            $application = DB::connection('tenant_sqlite')->table('staff_leave_requests')->where('id', $leave)->lockForUpdate()->first();
             abort_unless($application, 404);
             abort_unless($application->status === 'pending', 422, 'Only pending leave requests can be reviewed.');
 
             if ($data['decision'] === 'approved') {
-                $type = DB::table('staff_leave_types')->where('id', $application->leave_type_id)->first();
+                $type = DB::connection('tenant_sqlite')->table('staff_leave_types')->where('id', $application->leave_type_id)->first();
                 if ($type && $type->is_paid) {
-                    $used = DB::table('staff_leave_requests')->where('staff_id', $application->staff_id)
+                    $used = DB::connection('tenant_sqlite')->table('staff_leave_requests')->where('staff_id', $application->staff_id)
                         ->where('leave_type_id', $application->leave_type_id)->where('status', 'approved')
                         ->whereYear('start_date', Carbon::parse($application->start_date)->year)->sum('days_requested');
                     abort_if($used + $application->days_requested > $type->annual_days, 422, 'Approving this request would exceed the leave allowance.');
                 }
 
-                $conflict = DB::table('staff_leave_requests')->where('staff_id', $application->staff_id)
+                $conflict = DB::connection('tenant_sqlite')->table('staff_leave_requests')->where('staff_id', $application->staff_id)
                     ->where('id', '!=', $application->id)->whereIn('status', ['pending', 'approved'])
                     ->whereDate('start_date', '<=', $application->end_date)
                     ->whereDate('end_date', '>=', $application->start_date)->exists();
                 abort_if($conflict, 422, 'This request now overlaps another pending or approved leave.');
             }
 
-            DB::table('staff_leave_requests')->where('id', $application->id)->update([
+            DB::connection('tenant_sqlite')->table('staff_leave_requests')->where('id', $application->id)->update([
                 'status' => $data['decision'],
                 'reviewed_by' => $actor->id,
                 'reviewed_at' => now(),
@@ -323,7 +323,7 @@ class StaffHrController extends Controller
 
     private function audit(?int $userId, string $action, string $entityType, ?int $entityId, mixed $oldValue, mixed $newValue, ?string $ip): void
     {
-        DB::table('audit_logs')->insert([
+        DB::connection('tenant_sqlite')->table('audit_logs')->insert([
             'user_id' => $userId,
             'action' => $action,
             'entity_type' => $entityType,
