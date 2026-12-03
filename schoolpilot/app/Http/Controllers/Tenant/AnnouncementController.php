@@ -76,7 +76,7 @@ class AnnouncementController extends Controller
 
     public function publish(Request $request, Announcement $announcement)
     {
-        $announcementId = DB::transaction(function () use ($announcement) {
+        $announcementId = DB::connection('tenant_sqlite')->transaction(function () use ($announcement) {
             // Route model binding may have loaded a stale draft. Re-read and
             // lock the persisted row so concurrent publish requests cannot
             // both pass the draft-state check.
@@ -99,7 +99,7 @@ class AnnouncementController extends Controller
 
     public function destroy(Request $request, Announcement $announcement)
     {
-        DB::transaction(function () use ($announcement) {
+        DB::connection('tenant_sqlite')->transaction(function () use ($announcement) {
             // Serialize deletion with publication and other state changes.
             $record = Announcement::query()->whereKey($announcement->id)->lockForUpdate()->firstOrFail();
             $record->delete();
