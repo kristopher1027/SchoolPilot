@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class Announcement extends Model
 {
+    protected $connection = 'tenant_sqlite';
+
     protected $fillable = [
         'author_id', 'title', 'body', 'audience', 'status', 'published_at', 'expires_at',
     ];
