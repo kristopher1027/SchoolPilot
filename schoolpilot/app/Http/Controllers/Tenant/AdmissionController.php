@@ -30,8 +30,8 @@ class AdmissionController extends Controller
             'middle_name' => ['nullable', 'string', 'max:255'],
             'gender' => ['required', Rule::in(['male', 'female'])],
             'date_of_birth' => ['required', 'date', 'before:today'],
-            'section_id' => ['required', 'integer', 'exists:sections,id'],
-            'class_id' => ['nullable', 'integer', 'exists:classes,id'],
+            'section_id' => ['required', 'integer', 'exists:tenant_sqlite.sections,id'],
+            'class_id' => ['nullable', 'integer', 'exists:tenant_sqlite.classes,id'],
             'guardian_name' => ['required', 'string', 'max:255'],
             'guardian_email' => ['nullable', 'email', 'max:255'],
             'guardian_phone' => ['required', 'string', 'max:40'],
@@ -44,7 +44,7 @@ class AdmissionController extends Controller
             return back()->withErrors(['class_id' => 'The selected class does not belong to the selected section.'])->withInput();
         }
 
-        $application = DB::transaction(function () use ($data) {
+        $application = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
             $application = AdmissionApplication::create($data + [
                 'application_no' => 'PENDING-' . \Illuminate\Support\Str::uuid(),
                 'status' => 'submitted',
@@ -94,7 +94,7 @@ class AdmissionController extends Controller
             'review_notes' => ['nullable', 'string', 'max:10000'],
         ]);
 
-        $saved = DB::transaction(function () use ($application, $data) {
+        $saved = DB::connection('tenant_sqlite')->transaction(function () use ($application, $data) {
             $lockedApplication = AdmissionApplication::query()->lockForUpdate()->findOrFail($application->id);
 
             if (in_array($lockedApplication->status, ['converted', 'rejected'], true)) {
@@ -118,7 +118,7 @@ class AdmissionController extends Controller
 
     public function convert(Request $request, AdmissionApplication $application)
     {
-        $student = DB::transaction(function () use ($application) {
+        $student = DB::connection('tenant_sqlite')->transaction(function () use ($application) {
             $lockedApplication = AdmissionApplication::query()->lockForUpdate()->findOrFail($application->id);
 
             if ($lockedApplication->status !== 'accepted' || $lockedApplication->student_id) {
