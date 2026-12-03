@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class LibraryCopy extends Model
 {
+    /** Records belong to the active school's tenant database. */
+    protected $connection = 'tenant_sqlite';
+
     protected $fillable = ['book_id', 'accession_no', 'condition', 'status'];
 
     public function book()
