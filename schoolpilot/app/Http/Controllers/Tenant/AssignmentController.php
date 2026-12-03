@@ -38,11 +38,11 @@ class AssignmentController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'staff_id' => ['required', 'integer', 'exists:staff,id'],
-            'class_id' => ['required', 'integer', 'exists:classes,id'],
-            'subject_id' => ['required', 'integer', 'exists:subjects,id'],
-            'session_id' => ['required', 'integer', 'exists:academic_sessions,id'],
-            'term_id' => ['required', 'integer', 'exists:terms,id'],
+            'staff_id' => ['required', 'integer', 'exists:tenant_sqlite.staff,id'],
+            'class_id' => ['required', 'integer', 'exists:tenant_sqlite.classes,id'],
+            'subject_id' => ['required', 'integer', 'exists:tenant_sqlite.subjects,id'],
+            'session_id' => ['required', 'integer', 'exists:tenant_sqlite.academic_sessions,id'],
+            'term_id' => ['required', 'integer', 'exists:tenant_sqlite.terms,id'],
         ]);
 
         $teacher = Staff::with('user')->findOrFail($data['staff_id']);
