@@ -144,8 +144,8 @@ class StudentController extends Controller
                 'middle_name' => ['nullable', 'string', 'max:255'],
                 'gender' => ['required', Rule::in(['male', 'female'])],
                 'date_of_birth' => ['required', 'date', 'before:today'],
-                'section_id' => ['required', 'integer', 'exists:sections,id'],
-                'class_id' => ['nullable', 'integer', 'exists:classes,id'],
+                'section_id' => ['required', 'integer', 'exists:tenant_sqlite.sections,id'],
+                'class_id' => ['nullable', 'integer', 'exists:tenant_sqlite.classes,id'],
                 'date_admitted' => ['required', 'date'],
                 'address' => ['nullable', 'string', 'max:5000'],
                 'blood_group' => ['nullable', 'string', 'max:10'],
@@ -167,7 +167,7 @@ class StudentController extends Controller
 
             $data['admission_no'] = $admissionNumber;
             $data['status'] = 'active';
-            $enrolled = DB::transaction(function () use ($data) {
+            $enrolled = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
                 if (! empty($data['class_id'])) {
                     SchoolClass::query()->whereKey($data['class_id'])->lockForUpdate()->firstOrFail();
                 }
@@ -220,7 +220,7 @@ class StudentController extends Controller
         $data['status'] = 'active';
 
         try {
-            $student = DB::transaction(function () use ($data) {
+            $student = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
                 if (! empty($data['class_id'])) {
                     SchoolClass::query()->whereKey($data['class_id'])->lockForUpdate()->firstOrFail();
                 }
@@ -288,14 +288,14 @@ class StudentController extends Controller
     public function changeLifecycle(Request $request, string $school, Student $student)
     {
         $data = $request->validate([
-            'section_id' => ['required', 'integer', 'exists:sections,id'],
-            'class_id' => ['nullable', 'integer', 'exists:classes,id'],
+            'section_id' => ['required', 'integer', 'exists:tenant_sqlite.sections,id'],
+            'class_id' => ['nullable', 'integer', 'exists:tenant_sqlite.classes,id'],
             'status' => ['required', Rule::in(['active', 'graduated', 'transferred', 'withdrawn'])],
             'effective_on' => ['required', 'date'],
             'reason' => ['required', 'string', 'max:2000'],
         ]);
 
-        DB::transaction(function () use ($student, $data) {
+        DB::connection('tenant_sqlite')->transaction(function () use ($student, $data) {
             // Use the same class-first lock order as attendance submissions.
             // Lock both old and new classes in stable order before the student.
             $classIds = array_values(array_unique(array_filter([
@@ -393,7 +393,7 @@ class StudentController extends Controller
                 'required',
                 'string',
                 'max:255',
-                Rule::unique('students', 'admission_no')->ignore($student?->id),
+                Rule::unique('tenant_sqlite.students', 'admission_no')->ignore($student?->id),
             ],
             'date_admitted' => ['required', 'date'],
             'address' => ['nullable', 'string', 'max:5000'],
@@ -405,8 +405,8 @@ class StudentController extends Controller
         // Initial enrollment captures the student's academic placement. The
         // personal-details edit form intentionally does not change placement.
         if ($student === null) {
-            $rules['section_id'] = ['required', 'integer', 'exists:sections,id'];
-            $rules['class_id'] = ['nullable', 'integer', 'exists:classes,id'];
+            $rules['section_id'] = ['required', 'integer', 'exists:tenant_sqlite.sections,id'];
+            $rules['class_id'] = ['nullable', 'integer', 'exists:tenant_sqlite.classes,id'];
         }
 
         return $request->validate($rules);
