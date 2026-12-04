@@ -16,7 +16,7 @@ class ExpenseTenantIsolationTest extends TestCase
         $this->assertStringContainsString("Rule::unique('tenant_sqlite.school_expenses', 'reference')", $source);
         $this->assertStringContainsString("DB::connection('tenant_sqlite')->transaction(", $source);
         $this->assertStringContainsString("DB::connection('tenant_sqlite')->table('audit_logs')", $source);
-        $this->assertStringContainsString("SchoolExpense::on('tenant_sqlite')->whereKey($expense->id)->lockForUpdate()", $source);
+        $this->assertStringContainsString('SchoolExpense::on(\\'tenant_sqlite\\')->whereKey($expense->id)->lockForUpdate()', $source);
     }
 
     public function test_expense_controller_does_not_use_the_default_database_connection(): void
