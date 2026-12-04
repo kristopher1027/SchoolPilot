@@ -16,7 +16,7 @@ class GuardianController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Guardian::query()->with('user')->withCount('students');
+        $query = Guardian::on('tenant_sqlite')->with('user')->withCount('students');
 
         if ($search = trim((string) $request->query('search', ''))) {
             $query->whereHas('user', function ($userQuery) use ($search) {
@@ -40,8 +40,8 @@ class GuardianController extends Controller
     {
         $data = $this->validatedGuardianData($request);
 
-        $guardian = DB::transaction(function () use ($data) {
-            $user = User::create([
+        $guardian = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
+            $user = User::on('tenant_sqlite')->create([
                 'name' => $data['name'],
                 'email' => strtolower($data['email']),
                 'phone' => $data['phone'] ?? null,
@@ -52,7 +52,7 @@ class GuardianController extends Controller
                 'is_active' => ! empty($data['portal_password']),
             ]);
 
-            return Guardian::create([
+            return Guardian::on('tenant_sqlite')->create([
                 'user_id' => $user->id,
                 'occupation' => $data['occupation'] ?? null,
                 'address' => $data['address'] ?? null,
@@ -88,7 +88,7 @@ class GuardianController extends Controller
     {
         $data = $this->validatedGuardianData($request, $guardian);
 
-        DB::transaction(function () use ($data, $guardian) {
+        DB::connection('tenant_sqlite')->transaction(function () use ($data, $guardian) {
             $guardian->user->update([
                 'name' => $data['name'],
                 'email' => strtolower($data['email']),
@@ -116,7 +116,7 @@ class GuardianController extends Controller
     public function attachToStudent(Request $request, string $school, Student $student)
     {
         $data = $request->validate([
-            'guardian_id' => ['required', 'integer', 'exists:parents,id'],
+            'guardian_id' => ['required', 'integer', 'exists:tenant_sqlite.parents,id'],
             'relationship' => ['required', 'string', 'max:100'],
             'is_primary' => ['sometimes', 'boolean'],
             'is_emergency_contact' => ['sometimes', 'boolean'],
@@ -213,7 +213,7 @@ class GuardianController extends Controller
                 'required',
                 'email',
                 'max:255',
-                Rule::unique('users', 'email')->ignore($guardian?->user_id),
+                Rule::unique('tenant_sqlite.users', 'email')->ignore($guardian?->user_id),
             ],
             'phone' => ['nullable', 'string', 'max:40'],
             'occupation' => ['nullable', 'string', 'max:255'],
