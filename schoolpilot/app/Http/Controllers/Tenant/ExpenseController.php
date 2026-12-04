@@ -67,7 +67,7 @@ class ExpenseController extends Controller
         $data['recorded_by'] = Auth::guard('school')->id();
 
         DB::connection('tenant_sqlite')->transaction(function () use ($data, $request): void {
-            $expense = SchoolExpense::create($data);
+            $expense = SchoolExpense::on('tenant_sqlite')->create($data);
             DB::connection('tenant_sqlite')->table('audit_logs')->insert([
                 'user_id' => Auth::guard('school')->id(),
                 'action' => 'expense.created',
@@ -88,7 +88,7 @@ class ExpenseController extends Controller
         $data = $request->validate([
             'paid_at' => ['required', 'date'],
             'payment_method' => ['required', Rule::in(['cash', 'transfer', 'card', 'other'])],
-            'reference' => ['nullable', 'string', 'max:100'],
+            'reference' => ['nullable', 'string', 'max:100', Rule::unique('tenant_sqlite.school_expenses', 'reference')->ignore($expense->id)],
         ]);
         $data['reference'] = isset($data['reference']) ? trim($data['reference']) : null;
         if ($data['reference'] === '') {
