@@ -20,7 +20,7 @@ class StaffController extends Controller
 
     public function index(Request $request)
     {
-        $query = Staff::query()->with(['user', 'departments']);
+        $query = Staff::on('tenant_sqlite')->with(['user', 'departments']);
 
         if ($search = trim((string) $request->query('search', ''))) {
             $query->where(function ($staffQuery) use ($search) {
@@ -48,7 +48,7 @@ class StaffController extends Controller
         }
 
         $staff = $query->latest()->paginate(20)->withQueryString();
-        $departments = Department::query()->orderBy('name')->get();
+        $departments = Department::on('tenant_sqlite')->orderBy('name')->get();
         $roles = self::ROLES;
 
         return view('tenant.staff.index', compact('staff', 'departments', 'roles'));
@@ -57,7 +57,7 @@ class StaffController extends Controller
     public function create()
     {
         $roles = self::ROLES;
-        $departments = Department::query()->orderBy('name')->get();
+        $departments = Department::on('tenant_sqlite')->orderBy('name')->get();
 
         return view('tenant.staff.create', compact('roles', 'departments'));
     }
@@ -66,20 +66,20 @@ class StaffController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'email', 'max:255', 'unique:tenant_sqlite.users,email'],
             'phone' => ['nullable', 'string', 'max:40'],
             'role' => ['required', Rule::in(self::ROLES)],
-            'staff_no' => ['required', 'string', 'max:255', 'unique:staff,staff_no'],
+            'staff_no' => ['required', 'string', 'max:255', 'unique:tenant_sqlite.staff,staff_no'],
             'designation' => ['nullable', 'string', 'max:255'],
             'date_hired' => ['nullable', 'date', 'before_or_equal:today'],
             'qualification' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:5000'],
             'department_ids' => ['sometimes', 'array'],
-            'department_ids.*' => ['integer', 'distinct', 'exists:departments,id'],
+            'department_ids.*' => ['integer', 'distinct', 'exists:tenant_sqlite.departments,id'],
             'password' => ['required', 'string', 'min:12', 'confirmed'],
         ]);
 
-        $staff = DB::transaction(function () use ($data) {
+        $staff = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
             $user = User::create([
                 'name' => $data['name'],
                 'email' => strtolower($data['email']),
@@ -89,7 +89,7 @@ class StaffController extends Controller
                 'is_active' => true,
             ]);
 
-            $staff = Staff::create([
+            $staff = Staff::on('tenant_sqlite')->create([
                 'user_id' => $user->id,
                 'staff_no' => $data['staff_no'],
                 'designation' => $data['designation'] ?? null,
@@ -118,7 +118,7 @@ class StaffController extends Controller
     {
         $staff->load(['user', 'departments']);
         $roles = self::ROLES;
-        $departments = Department::query()->orderBy('name')->get();
+        $departments = Department::on('tenant_sqlite')->orderBy('name')->get();
         $selectedDepartmentIds = $staff->departments->modelKeys();
 
         return view('tenant.staff.edit', compact('staff', 'roles', 'departments', 'selectedDepartmentIds'));
@@ -126,23 +126,23 @@ class StaffController extends Controller
 
     public function update(Request $request, Staff $staff)
     {
-        $staff->load('user');
+        $staff->setConnection('tenant_sqlite')->load('user');
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff->user_id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('tenant_sqlite.users', 'email')->ignore($staff->user_id)],
             'phone' => ['nullable', 'string', 'max:40'],
             'role' => ['required', Rule::in(self::ROLES)],
-            'staff_no' => ['required', 'string', 'max:255', Rule::unique('staff', 'staff_no')->ignore($staff->id)],
+            'staff_no' => ['required', 'string', 'max:255', Rule::unique('tenant_sqlite.staff', 'staff_no')->ignore($staff->id)],
             'designation' => ['nullable', 'string', 'max:255'],
             'date_hired' => ['nullable', 'date', 'before_or_equal:today'],
             'qualification' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:5000'],
             'department_ids' => ['sometimes', 'array'],
-            'department_ids.*' => ['integer', 'distinct', 'exists:departments,id'],
+            'department_ids.*' => ['integer', 'distinct', 'exists:tenant_sqlite.departments,id'],
         ]);
 
-        DB::transaction(function () use ($data, $staff) {
+        DB::connection('tenant_sqlite')->transaction(function () use ($data, $staff) {
             $staff->user->update([
                 'name' => $data['name'],
                 'email' => strtolower($data['email']),
@@ -173,7 +173,7 @@ class StaffController extends Controller
             return back()->withErrors(['status' => 'You cannot deactivate your own account.']);
         }
 
-        $staff->user->update(['is_active' => ! $staff->user->is_active]);
+        DB::connection('tenant_sqlite')->transaction(function () use ($staff): void { $staff->user->update(['is_active' => ! $staff->user->is_active]); });
 
         $message = $staff->user->is_active
             ? 'Staff account activated.'
