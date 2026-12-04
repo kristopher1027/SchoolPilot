@@ -18,12 +18,12 @@ class ExpenseController extends Controller
         $filters = $request->validate([
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
-            'category_id' => ['nullable', 'integer', 'exists:expense_categories,id'],
+            'category_id' => ['nullable', 'integer', 'exists:tenant_sqlite.expense_categories,id'],
             'status' => ['nullable', Rule::in(['paid', 'unpaid'])],
         ]);
         $filters = array_merge(['from' => null, 'to' => null, 'category_id' => null, 'status' => null], $filters);
 
-        $query = SchoolExpense::with('category')
+        $query = SchoolExpense::on('tenant_sqlite')->with('category')
             ->when($filters['from'], fn ($q) => $q->whereDate('expense_date', '>=', $filters['from']))
             ->when($filters['to'], fn ($q) => $q->whereDate('expense_date', '<=', $filters['to']))
             ->when($filters['category_id'], fn ($q) => $q->where('category_id', $filters['category_id']))
@@ -36,7 +36,7 @@ class ExpenseController extends Controller
             'unpaid' => round((float) (clone $summaryQuery)->where('status', 'unpaid')->sum('amount'), 2),
         ];
         $expenses = $query->orderByDesc('expense_date')->orderByDesc('id')->paginate(20)->withQueryString();
-        $categories = ExpenseCategory::where('is_active', true)->orderBy('name')->get();
+        $categories = ExpenseCategory::on('tenant_sqlite')->where('is_active', true)->orderBy('name')->get();
 
         return view('tenant.expenses.index', compact('expenses', 'categories', 'filters', 'summary'));
     }
@@ -44,12 +44,12 @@ class ExpenseController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'category_id' => ['required', 'integer', Rule::exists('expense_categories', 'id')->where(fn ($query) => $query->where('is_active', true))],
+            'category_id' => ['required', 'integer', Rule::exists('tenant_sqlite.expense_categories', 'id')->where(fn ($query) => $query->where('is_active', true))],
             'description' => ['required', 'string', 'max:180'],
             'vendor' => ['nullable', 'string', 'max:160'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999999.99'],
             'payment_method' => ['required', Rule::in(['cash', 'transfer', 'card', 'other'])],
-            'reference' => ['nullable', 'string', 'max:100', 'unique:school_expenses,reference'],
+            'reference' => ['nullable', 'string', 'max:100', 'unique:tenant_sqlite.school_expenses,reference'],
             'expense_date' => ['required', 'date'],
             'status' => ['required', Rule::in(['paid', 'unpaid'])],
             'paid_at' => ['nullable', 'date', 'required_if:status,paid'],
@@ -66,9 +66,9 @@ class ExpenseController extends Controller
         }
         $data['recorded_by'] = Auth::guard('school')->id();
 
-        DB::transaction(function () use ($data, $request): void {
+        DB::connection('tenant_sqlite')->transaction(function () use ($data, $request): void {
             $expense = SchoolExpense::create($data);
-            DB::table('audit_logs')->insert([
+            DB::connection('tenant_sqlite')->table('audit_logs')->insert([
                 'user_id' => Auth::guard('school')->id(),
                 'action' => 'expense.created',
                 'entity_type' => 'school_expense',
@@ -95,9 +95,9 @@ class ExpenseController extends Controller
             $data['reference'] = null;
         }
 
-        DB::transaction(function () use ($data, $expense, $request): void {
-            $old = SchoolExpense::whereKey($expense->id)->firstOrFail();
-            $changes = SchoolExpense::whereKey($old->id)
+        DB::connection('tenant_sqlite')->transaction(function () use ($data, $expense, $request): void {
+            $old = SchoolExpense::on('tenant_sqlite')->whereKey($expense->id)->lockForUpdate()->firstOrFail();
+            $changes = SchoolExpense::on('tenant_sqlite')->whereKey($old->id)
                 ->where('status', 'unpaid')
                 ->update([
                     'status' => 'paid',
@@ -111,8 +111,8 @@ class ExpenseController extends Controller
                 abort(409, 'This expense has already been marked as paid. Refresh the expense list.');
             }
 
-            $updated = SchoolExpense::findOrFail($old->id);
-            DB::table('audit_logs')->insert([
+            $updated = SchoolExpense::on('tenant_sqlite')->findOrFail($old->id);
+            DB::connection('tenant_sqlite')->table('audit_logs')->insert([
                 'user_id' => Auth::guard('school')->id(),
                 'action' => 'expense.marked_paid',
                 'entity_type' => 'school_expense',
@@ -130,8 +130,8 @@ class ExpenseController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
-        $filters = $request->validate(['from'=>['nullable','date'],'to'=>['nullable','date','after_or_equal:from'],'category_id'=>['nullable','integer','exists:expense_categories,id'],'status'=>['nullable',Rule::in(['paid','unpaid'])]]);
-        $expenses = SchoolExpense::with('category')
+        $filters = $request->validate(['from'=>['nullable','date'],'to'=>['nullable','date','after_or_equal:from'],'category_id'=>['nullable','integer','exists:tenant_sqlite.expense_categories,id'],'status'=>['nullable',Rule::in(['paid','unpaid'])]]);
+        $expenses = SchoolExpense::on('tenant_sqlite')->with('category')
             ->when($filters['from'] ?? null, fn ($q) => $q->whereDate('expense_date','>=',$filters['from']))
             ->when($filters['to'] ?? null, fn ($q) => $q->whereDate('expense_date','<=',$filters['to']))
             ->when($filters['category_id'] ?? null, fn ($q) => $q->where('category_id',$filters['category_id']))
