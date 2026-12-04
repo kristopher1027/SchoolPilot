@@ -28,6 +28,6 @@ class StaffDirectoryTenantIsolationTest extends TestCase
     {
         $source = file_get_contents(app_path('Models/Tenant/Department.php'));
 
-        $this->assertStringContainsString("protected $connection = 'tenant_sqlite';", $source);
+        $this->assertStringContainsString('protected \\$connection = \'tenant_sqlite\';', $source);
     }
 }
