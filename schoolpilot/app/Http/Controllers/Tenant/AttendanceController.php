@@ -17,17 +17,17 @@ class AttendanceController extends Controller
     public function index(Request $request)
     {
         $request->validate([
-            'class_id' => ['nullable', 'integer', 'exists:classes,id'],
+            'class_id' => ['nullable', 'integer', 'exists:tenant_sqlite.classes,id'],
             'date' => ['nullable', 'date'],
         ]);
 
         $user = Auth::guard('school')->user();
-        $classesQuery = SchoolClass::query()->with('section')->orderBy('name');
+        $classesQuery = SchoolClass::on('tenant_sqlite')->with('section')->orderBy('name');
 
         if ($user->role === 'class_teacher') {
-            $staff = Staff::where('user_id', $user->id)->first();
+            $staff = Staff::on('tenant_sqlite')->where('user_id', $user->id)->first();
             $assignedClassIds = $staff
-                ? DB::table('class_teachers')
+                ? DB::connection('tenant_sqlite')->table('class_teachers')
                     ->where('staff_id', $staff->id)
                     ->pluck('class_id')
                 : collect();
@@ -48,13 +48,13 @@ class AttendanceController extends Controller
         $records = collect();
 
         if ($selectedClass) {
-            $students = Student::where('class_id', $selectedClass->id)
+            $students = Student::on('tenant_sqlite')->where('class_id', $selectedClass->id)
                 ->where('status', 'active')
                 ->orderBy('last_name')
                 ->orderBy('first_name')
                 ->get();
 
-            $records = AttendanceRecord::where('class_id', $selectedClass->id)
+            $records = AttendanceRecord::on('tenant_sqlite')->where('class_id', $selectedClass->id)
                 ->whereDate('date', $date)
                 ->whereIn('student_id', $students->pluck('id'))
                 ->get()
@@ -78,7 +78,7 @@ class AttendanceController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'class_id' => ['required', 'integer', 'exists:classes,id'],
+            'class_id' => ['required', 'integer', 'exists:tenant_sqlite.classes,id'],
             'date' => ['required', 'date'],
             'statuses' => ['required', 'array', 'min:1'],
             'statuses.*' => ['required', Rule::in(['present', 'absent', 'late', 'excused'])],
@@ -87,11 +87,11 @@ class AttendanceController extends Controller
         ]);
 
         $user = Auth::guard('school')->user();
-        $class = SchoolClass::findOrFail($data['class_id']);
+        $class = SchoolClass::on('tenant_sqlite')->findOrFail($data['class_id']);
 
         if ($user->role === 'class_teacher') {
-            $staff = Staff::where('user_id', $user->id)->first();
-            $isAssigned = $staff && DB::table('class_teachers')
+            $staff = Staff::on('tenant_sqlite')->where('user_id', $user->id)->first();
+            $isAssigned = $staff && DB::connection('tenant_sqlite')->table('class_teachers')
                 ->where('staff_id', $staff->id)
                 ->where('class_id', $class->id)
                 ->exists();
@@ -99,14 +99,14 @@ class AttendanceController extends Controller
             abort_unless($isAssigned, 403);
         }
 
-        $staffId = Staff::where('user_id', $user->id)->value('id');
+        $staffId = Staff::on('tenant_sqlite')->where('user_id', $user->id)->value('id');
 
-        $rosterMismatch = DB::transaction(function () use ($data, $staffId, $class) {
+        $rosterMismatch = DB::connection('tenant_sqlite')->transaction(function () use ($data, $staffId, $class) {
             // Serialize attendance submissions for this class, then re-read
             // the active roster while holding the class lock.
-            $lockedClass = SchoolClass::query()->whereKey($class->id)->lockForUpdate()->firstOrFail();
+            $lockedClass = SchoolClass::on('tenant_sqlite')->whereKey($class->id)->lockForUpdate()->firstOrFail();
 
-            $activeStudentIds = Student::query()
+            $activeStudentIds = Student::on('tenant_sqlite')
                 ->where('class_id', $lockedClass->id)
                 ->where('status', 'active')
                 ->orderBy('id')
@@ -124,7 +124,7 @@ class AttendanceController extends Controller
             }
 
             foreach ($data['statuses'] as $studentId => $status) {
-                $record = AttendanceRecord::query()
+                $record = AttendanceRecord::on('tenant_sqlite')
                     ->where('student_id', $studentId)
                     ->whereDate('date', $data['date'])
                     ->lockForUpdate()
@@ -179,7 +179,7 @@ class AttendanceController extends Controller
 
     private function notifyGuardiansOfAttendanceChange(AttendanceRecord $record, ?string $previousStatus, string $status): void
     {
-        $student = Student::find($record->student_id);
+        $student = Student::on('tenant_sqlite')->find($record->student_id);
         if (! $student) {
             return;
         }
