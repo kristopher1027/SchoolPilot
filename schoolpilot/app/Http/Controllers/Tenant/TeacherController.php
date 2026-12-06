@@ -87,13 +87,16 @@ class TeacherController extends Controller
 
     public function dashboard()
     {
-        $staff = Staff::where('user_id', Auth::id())->first();
+        $staff = Staff::on('tenant_sqlite')
+            ->where('user_id', Auth::guard('school')->id())
+            ->first();
 
         if (!$staff) {
             return view('tenant.teacher.dashboard', ['assignments' => collect()]);
         }
 
-        $assignments = TeacherSubject::where('staff_id', $staff->id)
+        $assignments = TeacherSubject::on('tenant_sqlite')
+            ->where('staff_id', $staff->id)
             ->with(['schoolClass', 'subject'])
             ->get();
 
