@@ -130,10 +130,13 @@ class AttendanceController extends Controller
                     ->lockForUpdate()
                     ->first();
 
-                $record ??= new AttendanceRecord([
-                    'student_id' => $studentId,
-                    'date' => $data['date'],
-                ]);
+                if (! $record) {
+                    $record = (new AttendanceRecord())->setConnection('tenant_sqlite');
+                    $record->fill([
+                        'student_id' => $studentId,
+                        'date' => $data['date'],
+                    ]);
+                }
                 $previousStatus = $record->exists ? $record->status : null;
 
                 $record->fill([
