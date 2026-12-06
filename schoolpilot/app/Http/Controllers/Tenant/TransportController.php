@@ -302,10 +302,15 @@ class TransportController extends Controller
     public function updateIncident(Request $request, int $incident)
     {
         $data = $request->validate(['status' => ['required', Rule::in(['open', 'investigating', 'resolved'])], 'action_taken' => ['nullable', 'string', 'max:4000']]);
-        $old = DB::connection('tenant_sqlite')->table('transport_incidents')->where('id', $incident)->first();
-        abort_unless($old, 404);
-        DB::connection('tenant_sqlite')->table('transport_incidents')->where('id', $incident)->update($data + ['updated_at' => now()]);
-        $this->audit('transport.incident.updated', 'transport_incident', $incident, ['status' => $old->status], $data);
+
+        DB::connection('tenant_sqlite')->transaction(function () use ($data, $incident): void {
+            $old = DB::connection('tenant_sqlite')->table('transport_incidents')->where('id', $incident)->lockForUpdate()->first();
+            abort_unless($old, 404);
+
+            DB::connection('tenant_sqlite')->table('transport_incidents')->where('id', $incident)->update($data + ['updated_at' => now()]);
+            $this->audit('transport.incident.updated', 'transport_incident', $incident, ['status' => $old->status], $data);
+        });
+
         return $this->back($request, 'Incident status updated.');
     }
 
@@ -318,13 +323,27 @@ class TransportController extends Controller
             'status' => ['required', Rule::in(['scheduled', 'in_progress', 'completed', 'cancelled'])],
             'provider' => ['nullable', 'string', 'max:140'], 'notes' => ['nullable', 'string', 'max:2000'],
         ]);
-        $id = DB::connection('tenant_sqlite')->table('transport_vehicle_maintenance')->insertGetId($data + ['recorded_by' => Auth::guard('school')->id(), 'created_at' => now(), 'updated_at' => now()]);
-        if ($data['status'] === 'in_progress') DB::connection('tenant_sqlite')->table('transport_vehicles')->where('id', $data['vehicle_id'])->update(['status' => 'maintenance', 'updated_at' => now()]);
-        if ($data['status'] === 'completed') {
-            $open = DB::connection('tenant_sqlite')->table('transport_vehicle_maintenance')->where('vehicle_id', $data['vehicle_id'])->whereIn('status', ['scheduled', 'in_progress'])->exists();
-            if (!$open) DB::connection('tenant_sqlite')->table('transport_vehicles')->where('id', $data['vehicle_id'])->where('status', 'maintenance')->update(['status' => 'active', 'updated_at' => now()]);
-        }
-        $this->audit('transport.vehicle.maintenance_recorded', 'transport_vehicle_maintenance', $id, null, $data);
+
+        DB::connection('tenant_sqlite')->transaction(function () use ($data): void {
+            $vehicle = DB::connection('tenant_sqlite')->table('transport_vehicles')->where('id', $data['vehicle_id'])->lockForUpdate()->first();
+            abort_unless($vehicle, 404);
+
+            $id = DB::connection('tenant_sqlite')->table('transport_vehicle_maintenance')->insertGetId($data + ['recorded_by' => Auth::guard('school')->id(), 'created_at' => now(), 'updated_at' => now()]);
+
+            if ($data['status'] === 'in_progress') {
+                DB::connection('tenant_sqlite')->table('transport_vehicles')->where('id', $vehicle->id)->update(['status' => 'maintenance', 'updated_at' => now()]);
+            }
+
+            if ($data['status'] === 'completed') {
+                $open = DB::connection('tenant_sqlite')->table('transport_vehicle_maintenance')->where('vehicle_id', $vehicle->id)->whereIn('status', ['scheduled', 'in_progress'])->exists();
+                if (!$open) {
+                    DB::connection('tenant_sqlite')->table('transport_vehicles')->where('id', $vehicle->id)->where('status', 'maintenance')->update(['status' => 'active', 'updated_at' => now()]);
+                }
+            }
+
+            $this->audit('transport.vehicle.maintenance_recorded', 'transport_vehicle_maintenance', $id, ['vehicle_status' => $vehicle->status], $data);
+        });
+
         return $this->back($request, 'Vehicle maintenance record saved.');
     }
 
