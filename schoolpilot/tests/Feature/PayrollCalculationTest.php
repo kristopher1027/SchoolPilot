@@ -119,7 +119,7 @@ class PayrollCalculationTest extends TestCase
 
         $this->assertSame('payslip', $method->getName());
         $source = file_get_contents(app_path('Http/Controllers/Tenant/PayrollController.php'));
-        $this->assertStringContainsString("DB::table('settings')->pluck('value', 'key')", $source);
+        $this->assertStringContainsString("DB::connection('tenant_sqlite')->table('settings')->pluck('value', 'key')", $source);
         $this->assertStringContainsString("Storage::disk('public')->url", $source);
         $view = file_get_contents(resource_path('views/tenant/payroll/payslip.blade.php'));
         $this->assertStringContainsString("$"."schoolSettings->get('school_name'", $view);
@@ -152,26 +152,27 @@ class PayrollCalculationTest extends TestCase
 
     public function test_salary_changes_cannot_rewrite_generated_payroll_periods(): void
     {
-        Schema::dropIfExists('payroll_items');
-        Schema::dropIfExists('payroll_periods');
+        $this->useInMemoryTenantDatabase();
+        Schema::connection('tenant_sqlite')->dropIfExists('payroll_items');
+        Schema::connection('tenant_sqlite')->dropIfExists('payroll_periods');
 
-        Schema::create('payroll_periods', function ($table) {
+        Schema::connection('tenant_sqlite')->create('payroll_periods', function ($table) {
             $table->id();
             $table->unsignedSmallInteger('year');
             $table->unsignedTinyInteger('month');
         });
-        Schema::create('payroll_items', function ($table) {
+        Schema::connection('tenant_sqlite')->create('payroll_items', function ($table) {
             $table->id();
             $table->unsignedBigInteger('payroll_period_id');
             $table->unsignedBigInteger('staff_id');
         });
 
         try {
-            $periodId = DB::table('payroll_periods')->insertGetId([
+            $periodId = DB::connection('tenant_sqlite')->table('payroll_periods')->insertGetId([
                 'year' => 2026,
                 'month' => 11,
             ]);
-            DB::table('payroll_items')->insert([
+            DB::connection('tenant_sqlite')->table('payroll_items')->insert([
                 'payroll_period_id' => $periodId,
                 'staff_id' => 7,
             ]);
@@ -185,15 +186,16 @@ class PayrollCalculationTest extends TestCase
             $this->assertFalse($method->invoke($controller, 7, '2026-12-01'));
             $this->assertFalse($method->invoke($controller, 8, '2026-11-01'));
         } finally {
-            Schema::dropIfExists('payroll_items');
-            Schema::dropIfExists('payroll_periods');
+            Schema::connection('tenant_sqlite')->dropIfExists('payroll_items');
+            Schema::connection('tenant_sqlite')->dropIfExists('payroll_periods');
         }
     }
 
     public function test_annual_payroll_summaries_keep_currencies_separate_and_count_statuses(): void
     {
-        Schema::dropIfExists('payroll_periods');
-        Schema::create('payroll_periods', function ($table) {
+        $this->useInMemoryTenantDatabase();
+        Schema::connection('tenant_sqlite')->dropIfExists('payroll_periods');
+        Schema::connection('tenant_sqlite')->create('payroll_periods', function ($table) {
             $table->id();
             $table->unsignedSmallInteger('year');
             $table->unsignedTinyInteger('month');
@@ -206,7 +208,7 @@ class PayrollCalculationTest extends TestCase
         });
 
         try {
-            DB::table('payroll_periods')->insert([
+            DB::connection('tenant_sqlite')->table('payroll_periods')->insert([
                 ['year' => 2026, 'month' => 1, 'currency' => 'NGN', 'status' => 'paid', 'staff_count' => 4, 'gross_total' => 500000, 'deductions_total' => 50000, 'net_total' => 450000],
                 ['year' => 2026, 'month' => 2, 'currency' => 'NGN', 'status' => 'draft', 'staff_count' => 4, 'gross_total' => 520000, 'deductions_total' => 52000, 'net_total' => 468000],
                 ['year' => 2026, 'month' => 1, 'currency' => 'USD', 'status' => 'approved', 'staff_count' => 2, 'gross_total' => 1000, 'deductions_total' => 100, 'net_total' => 900],
@@ -227,7 +229,7 @@ class PayrollCalculationTest extends TestCase
             $this->assertSame(1, (int) $summaries['USD']->approved_count);
             $this->assertEquals(1000, (float) $summaries['USD']->gross_total);
         } finally {
-            Schema::dropIfExists('payroll_periods');
+            Schema::connection('tenant_sqlite')->dropIfExists('payroll_periods');
         }
     }
 
@@ -327,6 +329,12 @@ class PayrollCalculationTest extends TestCase
         $wrongNet = clone $matchingTotals;
         $wrongNet->net_total = '474999.99';
         $this->assertFalse($method->invoke($controller, $payroll, $wrongNet));
+    }
+
+    private function useInMemoryTenantDatabase(): void
+    {
+        config(['database.connections.tenant_sqlite.database' => ':memory:']);
+        DB::purge('tenant_sqlite');
     }
 
 }

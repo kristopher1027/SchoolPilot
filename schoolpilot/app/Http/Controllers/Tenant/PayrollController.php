@@ -22,15 +22,15 @@ class PayrollController extends Controller
         ]);
         $selectedYear = (int) ($filters['year'] ?? now()->year);
 
-        $components = DB::table('salary_components')->orderBy('type')->orderBy('name')->get();
-        $assignments = DB::table('staff_salary_assignments as a')
+        $components = DB::connection('tenant_sqlite')->table('salary_components')->orderBy('type')->orderBy('name')->get();
+        $assignments = DB::connection('tenant_sqlite')->table('staff_salary_assignments as a')
             ->join('staff as s', 's.id', '=', 'a.staff_id')
             ->join('users as u', 'u.id', '=', 's.user_id')
             ->select('a.*', 's.staff_no', 'u.name as staff_name')
             ->orderBy('u.name')->get();
-        $staff = Staff::with('user')->whereHas('user', fn ($q) => $q->where('is_active', true))->orderBy('staff_no')->get();
-        $availableYears = DB::table('payroll_periods')->select('year')->distinct()->orderByDesc('year')->pluck('year');
-        $periods = DB::table('payroll_periods')
+        $staff = Staff::on('tenant_sqlite')->with('user')->whereHas('user', fn ($q) => $q->where('is_active', true))->orderBy('staff_no')->get();
+        $availableYears = DB::connection('tenant_sqlite')->table('payroll_periods')->select('year')->distinct()->orderByDesc('year')->pluck('year');
+        $periods = DB::connection('tenant_sqlite')->table('payroll_periods')
             ->where('year', $selectedYear)
             ->orderByDesc('month')
             ->limit(24)
@@ -95,7 +95,7 @@ class PayrollController extends Controller
 
     private function financialSummariesForYear(int $year)
     {
-        return DB::table('payroll_periods')
+        return DB::connection('tenant_sqlite')->table('payroll_periods')
             ->where('year', $year)
             ->select('currency')
             ->selectRaw('COUNT(*) as period_count')
@@ -113,7 +113,7 @@ class PayrollController extends Controller
     public function storeComponent(Request $request)
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:100', 'unique:salary_components,name'],
+            'name' => ['required', 'string', 'max:100', 'unique:tenant_sqlite.salary_components,name'],
             'type' => ['required', Rule::in(['allowance', 'deduction'])],
             'calculation' => ['required', Rule::in(['fixed', 'percentage'])],
             'default_value' => ['required', 'numeric', 'min:0', 'max:999999999999'],
@@ -121,7 +121,7 @@ class PayrollController extends Controller
         if ($data['calculation'] === 'percentage' && $data['default_value'] > 100) {
             return back()->withErrors(['default_value' => 'Percentage components cannot exceed 100%.'])->withInput();
         }
-        $id = DB::table('salary_components')->insertGetId($data + [
+        $id = DB::connection('tenant_sqlite')->table('salary_components')->insertGetId($data + [
             'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
         ]);
         $this->audit('payroll.component_created', 'salary_component', $id, null, $data, $request);
@@ -132,12 +132,12 @@ class PayrollController extends Controller
     public function storeAssignment(Request $request)
     {
         $data = $request->validate([
-            'staff_id' => ['required', 'integer', 'exists:staff,id'],
+            'staff_id' => ['required', 'integer', 'exists:tenant_sqlite.staff,id'],
             'base_salary' => ['required', 'numeric', 'gt:0', 'max:999999999999'],
             'currency' => ['required', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
             'effective_from' => ['required', 'date'],
             'component_ids' => ['sometimes', 'array'],
-            'component_ids.*' => ['required', 'integer', 'distinct', 'exists:salary_components,id'],
+            'component_ids.*' => ['required', 'integer', 'distinct', 'exists:tenant_sqlite.salary_components,id'],
             'component_overrides' => ['sometimes', 'array'],
             'component_overrides.*' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
         ]);
@@ -158,10 +158,10 @@ class PayrollController extends Controller
         }
 
         $actor = Auth::guard('school')->user();
-        $id = DB::transaction(function () use ($data, $start, $actor, $request) {
+        $id = DB::connection('tenant_sqlite')->transaction(function () use ($data, $start, $actor, $request) {
             // Serialize salary changes for each staff member. Re-check all
             // eligibility and history constraints after acquiring this lock.
-            $staff = DB::table('staff as s')
+            $staff = DB::connection('tenant_sqlite')->table('staff as s')
                 ->join('users as u', 'u.id', '=', 's.user_id')
                 ->where('s.id', $data['staff_id'])
                 ->where('u.is_active', true)
@@ -170,7 +170,7 @@ class PayrollController extends Controller
                 ->first();
             abort_unless($staff, 422, 'Salary can only be assigned to an active staff member.');
 
-            $future = DB::table('staff_salary_assignments')->where('staff_id', $data['staff_id'])
+            $future = DB::connection('tenant_sqlite')->table('staff_salary_assignments')->where('staff_id', $data['staff_id'])
                 ->where('is_active', true)->whereDate('effective_from', '>=', $start)->exists();
             abort_if($future, 422, 'An active salary assignment already starts on or after this date. End or deactivate it first.');
 
@@ -182,14 +182,14 @@ class PayrollController extends Controller
                 'This date overlaps a payroll period that already has generated items. Choose a date after the latest generated payroll period.'
             );
 
-            DB::table('staff_salary_assignments')->where('staff_id', $data['staff_id'])
+            DB::connection('tenant_sqlite')->table('staff_salary_assignments')->where('staff_id', $data['staff_id'])
                 ->where('is_active', true)->whereDate('effective_from', '<', $start)
                 ->where(function ($q) use ($start) {
                     $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $start);
                 })
                 ->update(['effective_to' => Carbon::parse($start)->subDay()->toDateString(), 'updated_at' => now()]);
 
-            $id = DB::table('staff_salary_assignments')->insertGetId([
+            $id = DB::connection('tenant_sqlite')->table('staff_salary_assignments')->insertGetId([
                 'staff_id' => $data['staff_id'],
                 'base_salary' => $data['base_salary'],
                 'currency' => $data['currency'],
@@ -202,7 +202,7 @@ class PayrollController extends Controller
             ]);
 
             foreach ($data['component_ids'] ?? [] as $componentId) {
-                $definition = DB::table('salary_components')->where('id', $componentId)->where('is_active', true)->first();
+                $definition = DB::connection('tenant_sqlite')->table('salary_components')->where('id', $componentId)->where('is_active', true)->first();
                 abort_unless($definition, 422, 'A selected salary component is inactive.');
                 $override = $data['component_overrides'][$componentId] ?? null;
                 if ($override !== null) {
@@ -212,7 +212,7 @@ class PayrollController extends Controller
                         'Percentage salary component overrides cannot exceed 100%.'
                     );
                 }
-                DB::table('salary_assignment_components')->insert([
+                DB::connection('tenant_sqlite')->table('salary_assignment_components')->insert([
                     'salary_assignment_id' => $id,
                     'salary_component_id' => $componentId,
                     'amount_override' => $override,
@@ -241,11 +241,11 @@ class PayrollController extends Controller
         if (strtoupper($data['currency']) !== $data['currency']) {
             return back()->withErrors(['currency' => 'Currency must use three uppercase ISO currency letters.'])->withInput();
         }
-        $exists = DB::table('payroll_periods')->where('year', $data['year'])->where('month', $data['month'])->where('currency', $data['currency'])->exists();
+        $exists = DB::connection('tenant_sqlite')->table('payroll_periods')->where('year', $data['year'])->where('month', $data['month'])->where('currency', $data['currency'])->exists();
         if ($exists) {
             return back()->withErrors(['month' => 'A payroll period already exists for this month and currency.'])->withInput();
         }
-        $id = DB::table('payroll_periods')->insertGetId([
+        $id = DB::connection('tenant_sqlite')->table('payroll_periods')->insertGetId([
             'year' => $data['year'], 'month' => $data['month'], 'currency' => $data['currency'],
             'status' => 'draft', 'staff_count' => 0, 'gross_total' => 0, 'deductions_total' => 0, 'net_total' => 0,
             'created_by' => Auth::guard('school')->id(), 'created_at' => now(), 'updated_at' => now(),
@@ -261,7 +261,7 @@ class PayrollController extends Controller
             'year' => ['required', 'integer', 'between:2020,2100'],
         ]);
         $year = (int) $filters['year'];
-        $periods = DB::table('payroll_periods')
+        $periods = DB::connection('tenant_sqlite')->table('payroll_periods')
             ->where('year', $year)
             ->orderBy('currency')
             ->orderBy('month')
@@ -300,11 +300,11 @@ class PayrollController extends Controller
 
     public function show(Request $request, int $period)
     {
-        $payroll = DB::table('payroll_periods')->where('id', $period)->first();
+        $payroll = DB::connection('tenant_sqlite')->table('payroll_periods')->where('id', $period)->first();
         abort_unless($payroll, 404);
-        $items = DB::table('payroll_items')->where('payroll_period_id', $period)->orderBy('staff_name')->get();
+        $items = DB::connection('tenant_sqlite')->table('payroll_items')->where('payroll_period_id', $period)->orderBy('staff_name')->get();
         $reconciliation = $this->reconcilePayroll($payroll, $items);
-        $auditHistory = DB::table('audit_logs as logs')
+        $auditHistory = DB::connection('tenant_sqlite')->table('audit_logs as logs')
             ->leftJoin('users as users', 'users.id', '=', 'logs.user_id')
             ->where('logs.entity_type', 'payroll_period')
             ->where('logs.entity_id', $period)
@@ -318,10 +318,10 @@ class PayrollController extends Controller
 
     public function export(Request $request, int $period)
     {
-        $payroll = DB::table('payroll_periods')->where('id', $period)->first();
+        $payroll = DB::connection('tenant_sqlite')->table('payroll_periods')->where('id', $period)->first();
         abort_unless($payroll, 404);
 
-        $items = DB::table('payroll_items')
+        $items = DB::connection('tenant_sqlite')->table('payroll_items')
             ->where('payroll_period_id', $period)
             ->orderBy('staff_name')
             ->orderBy('staff_no')
@@ -366,11 +366,11 @@ class PayrollController extends Controller
     public function generate(Request $request, int $period)
     {
         $actor = Auth::guard('school')->user();
-        DB::transaction(function () use ($period, $actor, $request) {
-            $payroll = DB::table('payroll_periods')->where('id', $period)->lockForUpdate()->first();
+        DB::connection('tenant_sqlite')->transaction(function () use ($period, $actor, $request) {
+            $payroll = DB::connection('tenant_sqlite')->table('payroll_periods')->where('id', $period)->lockForUpdate()->first();
             abort_unless($payroll, 404);
             abort_unless($payroll->status === 'draft', 422, 'Only draft payroll periods can be generated.');
-            abort_if(DB::table('payroll_items')->where('payroll_period_id', $period)->exists(), 422, 'This payroll already has generated items.');
+            abort_if(DB::connection('tenant_sqlite')->table('payroll_items')->where('payroll_period_id', $period)->exists(), 422, 'This payroll already has generated items.');
 
             $periodStart = Carbon::createFromDate((int) $payroll->year, (int) $payroll->month, 1)->startOfMonth();
             $periodEnd = $periodStart->copy()->endOfMonth();
@@ -378,14 +378,14 @@ class PayrollController extends Controller
             // Use the same staff-first lock order as salary assignment changes.
             // Locking the roster rows before reading assignments gives this
             // payroll a stable staff/salary snapshot during generation.
-            $activeStaffIds = DB::table('staff as s')
+            $activeStaffIds = DB::connection('tenant_sqlite')->table('staff as s')
                 ->join('users as u', 'u.id', '=', 's.user_id')
                 ->where('u.is_active', true)
                 ->orderBy('s.id')
                 ->lockForUpdate()
                 ->pluck('s.id');
 
-            $assignments = DB::table('staff_salary_assignments as a')
+            $assignments = DB::connection('tenant_sqlite')->table('staff_salary_assignments as a')
                 ->join('staff as s', 's.id', '=', 'a.staff_id')
                 ->join('users as u', 'u.id', '=', 's.user_id')
                 ->whereIn('s.id', $activeStaffIds)
@@ -421,7 +421,7 @@ class PayrollController extends Controller
                 $deductions = 0.0;
                 $breakdown = ['base_salary' => $base, 'allowances' => [], 'deductions' => []];
 
-                $components = DB::table('salary_assignment_components as ac')
+                $components = DB::connection('tenant_sqlite')->table('salary_assignment_components as ac')
                     ->join('salary_components as sc', 'sc.id', '=', 'ac.salary_component_id')
                     ->where('ac.salary_assignment_id', $assignment->id)
                     ->where('sc.is_active', true)
@@ -445,7 +445,7 @@ class PayrollController extends Controller
                 abort_if($deductions > $gross, 422, 'Deductions exceed gross pay for '.$assignment->staff_name.'. Review the salary components.');
                 $net = round($gross - $deductions, 2);
 
-                DB::table('payroll_items')->insert([
+                DB::connection('tenant_sqlite')->table('payroll_items')->insert([
                     'payroll_period_id' => $period,
                     'staff_id' => $assignment->staff_id,
                     'salary_assignment_id' => $assignment->id,
@@ -465,7 +465,7 @@ class PayrollController extends Controller
                 $netTotal += $net;
             }
 
-            DB::table('payroll_periods')->where('id', $period)->update([
+            DB::connection('tenant_sqlite')->table('payroll_periods')->where('id', $period)->update([
                 'staff_count' => $assignments->count(),
                 'gross_total' => round($grossTotal, 2),
                 'deductions_total' => round($deductionsTotal, 2),
@@ -484,8 +484,8 @@ class PayrollController extends Controller
     public function approve(Request $request, int $period)
     {
         $actor = Auth::guard('school')->user();
-        DB::transaction(function () use ($period, $actor, $request) {
-            $payroll = DB::table('payroll_periods')->where('id', $period)->lockForUpdate()->first();
+        DB::connection('tenant_sqlite')->transaction(function () use ($period, $actor, $request) {
+            $payroll = DB::connection('tenant_sqlite')->table('payroll_periods')->where('id', $period)->lockForUpdate()->first();
             abort_unless($payroll, 404);
             abort_unless($payroll->status === 'draft' && $payroll->staff_count > 0, 422, 'Generate a non-empty draft before approval.');
             abort_unless(
@@ -494,7 +494,7 @@ class PayrollController extends Controller
                 'The person who created this payroll cannot approve it. Another authorized manager must review it.'
             );
 
-            $totals = DB::table('payroll_items')
+            $totals = DB::connection('tenant_sqlite')->table('payroll_items')
                 ->where('payroll_period_id', $period)
                 ->selectRaw('COUNT(*) as item_count, COALESCE(SUM(gross_pay), 0) as gross_total, COALESCE(SUM(deductions_total), 0) as deductions_total, COALESCE(SUM(net_pay), 0) as net_total')
                 ->first();
@@ -505,7 +505,7 @@ class PayrollController extends Controller
                 'Payroll items or totals do not match the draft summary. Review the draft before approval.'
             );
 
-            DB::table('payroll_periods')->where('id', $period)->update([
+            DB::connection('tenant_sqlite')->table('payroll_periods')->where('id', $period)->update([
                 'status' => 'approved', 'approved_by' => $actor->id, 'approved_at' => now(), 'updated_at' => now(),
             ]);
             $this->audit('payroll.approved', 'payroll_period', $period, ['status' => 'draft'], ['status' => 'approved'], $request);
@@ -518,8 +518,8 @@ class PayrollController extends Controller
     {
         $data = $request->validate(['payment_reference' => ['required', 'string', 'max:150']]);
         $actor = Auth::guard('school')->user();
-        DB::transaction(function () use ($period, $data, $actor, $request) {
-            $payroll = DB::table('payroll_periods')->where('id', $period)->lockForUpdate()->first();
+        DB::connection('tenant_sqlite')->transaction(function () use ($period, $data, $actor, $request) {
+            $payroll = DB::connection('tenant_sqlite')->table('payroll_periods')->where('id', $period)->lockForUpdate()->first();
             abort_unless($payroll, 404);
             abort_unless($payroll->status === 'approved', 422, 'Only approved payroll can be marked as paid.');
             abort_unless(
@@ -527,7 +527,7 @@ class PayrollController extends Controller
                 403,
                 'The person who approved this payroll cannot also mark it as paid. Another authorized manager must record the payment.'
             );
-            DB::table('payroll_periods')->where('id', $period)->update([
+            DB::connection('tenant_sqlite')->table('payroll_periods')->where('id', $period)->update([
                 'status' => 'paid', 'paid_by' => $actor->id, 'paid_at' => now(),
                 'payment_reference' => $data['payment_reference'], 'updated_at' => now(),
             ]);
@@ -541,8 +541,8 @@ class PayrollController extends Controller
 
     public function payslips()
     {
-        $staff = Staff::where('user_id', Auth::guard('school')->id())->firstOrFail();
-        $items = DB::table('payroll_items as pi')
+        $staff = Staff::on('tenant_sqlite')->where('user_id', Auth::guard('school')->id())->firstOrFail();
+        $items = DB::connection('tenant_sqlite')->table('payroll_items as pi')
             ->join('payroll_periods as pp', 'pp.id', '=', 'pi.payroll_period_id')
             ->where('pi.staff_id', $staff->id)
             ->whereIn('pp.status', ['approved', 'paid'])
@@ -554,8 +554,8 @@ class PayrollController extends Controller
 
     public function payslip(Request $request, int $item)
     {
-        $staff = Staff::where('user_id', Auth::guard('school')->id())->firstOrFail();
-        $payslip = DB::table('payroll_items as pi')
+        $staff = Staff::on('tenant_sqlite')->where('user_id', Auth::guard('school')->id())->firstOrFail();
+        $payslip = DB::connection('tenant_sqlite')->table('payroll_items as pi')
             ->join('payroll_periods as pp', 'pp.id', '=', 'pi.payroll_period_id')
             ->where('pi.id', $item)->where('pi.staff_id', $staff->id)
             ->whereIn('pp.status', ['approved', 'paid'])
@@ -563,7 +563,7 @@ class PayrollController extends Controller
             ->first();
         abort_unless($payslip, 404);
 
-        $schoolSettings = DB::table('settings')->pluck('value', 'key');
+        $schoolSettings = DB::connection('tenant_sqlite')->table('settings')->pluck('value', 'key');
         $schoolLogoUrl = $schoolSettings->get('logo_path')
             ? Storage::disk('public')->url($schoolSettings->get('logo_path'))
             : null;
@@ -587,7 +587,7 @@ class PayrollController extends Controller
 
     private function hasGeneratedPayrollOnOrAfter(int $staffId, string $effectiveFrom): bool
     {
-        return DB::table('payroll_items as pi')
+        return DB::connection('tenant_sqlite')->table('payroll_items as pi')
             ->join('payroll_periods as pp', 'pp.id', '=', 'pi.payroll_period_id')
             ->where('pi.staff_id', $staffId)
             ->select('pp.year', 'pp.month')
@@ -645,7 +645,7 @@ class PayrollController extends Controller
 
     private function audit(string $action, string $entity, int $id, mixed $old, mixed $new, Request $request): void
     {
-        DB::table('audit_logs')->insert([
+        DB::connection('tenant_sqlite')->table('audit_logs')->insert([
             'user_id' => Auth::guard('school')->id(),
             'action' => $action,
             'entity_type' => $entity,
