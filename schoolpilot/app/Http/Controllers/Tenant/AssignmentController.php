@@ -12,6 +12,7 @@ use App\Models\Tenant\AcademicSession;
 use App\Models\Tenant\Term;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\DB;
 
 class AssignmentController extends Controller
 {
@@ -45,35 +46,41 @@ class AssignmentController extends Controller
             'term_id' => ['required', 'integer', 'exists:tenant_sqlite.terms,id'],
         ]);
 
-        $teacher = Staff::with('user')->findOrFail($data['staff_id']);
-        if (! $teacher->user || ! $teacher->user->is_active || ! in_array($teacher->user->role, ['class_teacher', 'subject_teacher', 'hod', 'dean'], true)) {
-            throw ValidationException::withMessages([
-                'staff_id' => 'Select an active staff member with a teaching role.',
-            ]);
-        }
+        DB::connection('tenant_sqlite')->transaction(function () use ($data) {
+            // Serialize assignment changes for a class and re-read all
+            // referenced records from the active school's database.
+            $class = SchoolClass::on('tenant_sqlite')->whereKey($data['class_id'])->lockForUpdate()->firstOrFail();
+            $teacher = Staff::on('tenant_sqlite')->with('user')->whereKey($data['staff_id'])->lockForUpdate()->firstOrFail();
+            $subject = Subject::on('tenant_sqlite')->whereKey($data['subject_id'])->lockForUpdate()->firstOrFail();
+            $session = AcademicSession::on('tenant_sqlite')->whereKey($data['session_id'])->lockForUpdate()->firstOrFail();
+            $term = Term::on('tenant_sqlite')->whereKey($data['term_id'])->lockForUpdate()->firstOrFail();
 
-        $class = SchoolClass::findOrFail($data['class_id']);
-        $subject = Subject::findOrFail($data['subject_id']);
-        if ($subject->section_id && (int) $subject->section_id !== (int) $class->section_id) {
-            throw ValidationException::withMessages([
-                'subject_id' => 'The selected subject does not belong to this class section.',
-            ]);
-        }
+            if (! $teacher->user || ! $teacher->user->is_active || ! in_array($teacher->user->role, ['class_teacher', 'subject_teacher', 'hod', 'dean'], true)) {
+                throw ValidationException::withMessages([
+                    'staff_id' => 'Select an active staff member with a teaching role.',
+                ]);
+            }
 
-        $term = Term::findOrFail($data['term_id']);
-        if ((int) $term->academic_session_id !== (int) $data['session_id']) {
-            throw ValidationException::withMessages([
-                'term_id' => 'The selected term does not belong to the selected academic session.',
-            ]);
-        }
+            if ($subject->section_id && (int) $subject->section_id !== (int) $class->section_id) {
+                throw ValidationException::withMessages([
+                    'subject_id' => 'The selected subject does not belong to this class section.',
+                ]);
+            }
 
-        TeacherSubject::firstOrCreate([
-            'staff_id' => $data['staff_id'],
-            'class_id' => $data['class_id'],
-            'subject_id' => $data['subject_id'],
-            'academic_session_id' => $data['session_id'],
-            'term_id' => $data['term_id'],
-        ]);
+            if ((int) $term->academic_session_id !== (int) $session->id) {
+                throw ValidationException::withMessages([
+                    'term_id' => 'The selected term does not belong to the selected academic session.',
+                ]);
+            }
+
+            TeacherSubject::on('tenant_sqlite')->firstOrCreate([
+                'staff_id' => $teacher->id,
+                'class_id' => $class->id,
+                'subject_id' => $subject->id,
+                'academic_session_id' => $session->id,
+                'term_id' => $term->id,
+            ]);
+        });
 
         return back()->with('success', 'Teacher assigned successfully!');
     }
