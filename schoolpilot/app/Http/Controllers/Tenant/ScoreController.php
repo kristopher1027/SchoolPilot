@@ -20,10 +20,10 @@ class ScoreController extends Controller
 {
     public function index()
     {
-        $classes = SchoolClass::all();
-        $subjects = Subject::all();
-        $sessions = AcademicSession::all();
-        $terms = Term::all();
+        $classes = SchoolClass::on('tenant_sqlite')->get();
+        $subjects = Subject::on('tenant_sqlite')->get();
+        $sessions = AcademicSession::on('tenant_sqlite')->get();
+        $terms = Term::on('tenant_sqlite')->get();
 
         return view('tenant.scores.index', compact('classes', 'subjects', 'sessions', 'terms'));
     }
@@ -35,9 +35,9 @@ class ScoreController extends Controller
         }
 
         $validated = $request->validate([
-            'class_id' => ['required', 'integer', 'exists:classes,id'],
-            'subject_id' => ['required', 'integer', 'exists:subjects,id'],
-            'term_id' => ['required', 'integer', 'exists:terms,id'],
+            'class_id' => ['required', 'integer', 'exists:tenant_sqlite.classes,id'],
+            'subject_id' => ['required', 'integer', 'exists:tenant_sqlite.subjects,id'],
+            'term_id' => ['required', 'integer', 'exists:tenant_sqlite.terms,id'],
             'session_id' => ['required', 'integer', 'exists:academic_sessions,id'],
         ]);
 
@@ -46,19 +46,19 @@ class ScoreController extends Controller
         $termId = $validated['term_id'];
         $sessionId = $validated['session_id'];
 
-        $class = SchoolClass::findOrFail($classId);
+        $class = SchoolClass::on('tenant_sqlite')->findOrFail($classId);
         abort_unless(
             Subject::whereKey($subjectId)->where('section_id', $class->section_id)->exists(),
             422,
             'The selected subject does not belong to this class section.'
         );
         Term::whereKey($termId)->where('academic_session_id', $sessionId)->firstOrFail();
-        $staff = Staff::where('user_id', Auth::guard('school')->id())->first();
+        $staff = Staff::on('tenant_sqlite')->where('user_id', Auth::guard('school')->id())->first();
         abort_unless($staff, 403, 'Your staff profile is required to enter scores.');
         $this->authorizeTeacherAssignment($staff, $classId, $subjectId, $sessionId, $termId);
-        $students = Student::where('class_id', $classId)->get();
+        $students = Student::on('tenant_sqlite')->where('class_id', $classId)->get();
         $sectionId = $class->section_id;
-        $components = AssessmentComponent::where('section_id', $sectionId)
+        $components = AssessmentComponent::on('tenant_sqlite')->where('section_id', $sectionId)
             ->where('is_active', true)
             ->where('type', '!=', 'observation')
             ->where(function ($query) use ($subjectId) {
@@ -66,7 +66,7 @@ class ScoreController extends Controller
             })
             ->get();
 
-        $existingScores = ScoreEntry::where('class_id', $classId)
+        $existingScores = ScoreEntry::on('tenant_sqlite')->where('class_id', $classId)
             ->where('subject_id', $subjectId)
             ->where('term_id', $termId)
             ->where('academic_session_id', $sessionId)
@@ -74,7 +74,7 @@ class ScoreController extends Controller
             ->groupBy('student_id');
 
         // Check if submitted (any student has a non-draft status)
-        $approval = ResultApproval::where('class_id', $classId)
+        $approval = ResultApproval::on('tenant_sqlite')->where('class_id', $classId)
             ->where('term_id', $termId)
             ->where('academic_session_id', $sessionId)
             ->where('status', '!=', 'draft')
@@ -86,14 +86,14 @@ class ScoreController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'class_id' => ['required', 'integer', 'exists:classes,id'],
-            'subject_id' => ['required', 'integer', 'exists:subjects,id'],
-            'term_id' => ['required', 'integer', 'exists:terms,id'],
+            'class_id' => ['required', 'integer', 'exists:tenant_sqlite.classes,id'],
+            'subject_id' => ['required', 'integer', 'exists:tenant_sqlite.subjects,id'],
+            'term_id' => ['required', 'integer', 'exists:tenant_sqlite.terms,id'],
             'session_id' => ['required', 'integer', 'exists:academic_sessions,id'],
             'scores' => ['required', 'array'],
         ]);
 
-        $class = SchoolClass::findOrFail($validated['class_id']);
+        $class = SchoolClass::on('tenant_sqlite')->findOrFail($validated['class_id']);
         abort_unless(
             Subject::whereKey($validated['subject_id'])->where('section_id', $class->section_id)->exists(),
             422,
@@ -101,7 +101,7 @@ class ScoreController extends Controller
         );
         Term::whereKey($validated['term_id'])->where('academic_session_id', $validated['session_id'])->firstOrFail();
 
-        $staff = Staff::where('user_id', Auth::guard('school')->id())->first();
+        $staff = Staff::on('tenant_sqlite')->where('user_id', Auth::guard('school')->id())->first();
         abort_unless($staff, 403, 'Your staff profile is required to enter scores.');
         $this->authorizeTeacherAssignment($staff, $validated['class_id'], $validated['subject_id'], $validated['session_id'], $validated['term_id']);
 
@@ -115,7 +115,7 @@ class ScoreController extends Controller
 
             foreach ($componentScores as $componentId => $score) {
                 abort_unless(
-                    ctype_digit((string) $componentId) && AssessmentComponent::whereKey($componentId)
+                    ctype_digit((string) $componentId) && AssessmentComponent::on('tenant_sqlite')->whereKey($componentId)
                         ->where('section_id', $class->section_id)
                         ->where('is_active', true)
                         ->where('type', '!=', 'observation')
@@ -128,7 +128,7 @@ class ScoreController extends Controller
                 );
 
                 if ($score !== null && $score !== '') {
-                    $component = AssessmentComponent::findOrFail($componentId);
+                    $component = AssessmentComponent::on('tenant_sqlite')->findOrFail($componentId);
                     abort_unless(
                         is_numeric($score) && $score >= 0 && $score <= $component->max_score,
                         422,
@@ -141,10 +141,10 @@ class ScoreController extends Controller
         DB::connection('tenant_sqlite')->transaction(function () use ($validated, $staff, $class) {
             // Use the class row as the shared mutex for score entry and result submission.
             // This prevents a submission from racing with an in-progress score save.
-            SchoolClass::whereKey($class->id)->lockForUpdate()->firstOrFail();
+            SchoolClass::on('tenant_sqlite')->whereKey($class->id)->lockForUpdate()->firstOrFail();
 
             $lockedStudentIds = array_map('intval', array_keys($validated['scores']));
-            $hasSubmittedResults = ResultApproval::query()
+            $hasSubmittedResults = ResultApproval::on('tenant_sqlite')
                 ->whereIn('student_id', $lockedStudentIds)
                 ->where('term_id', $validated['term_id'])
                 ->where('academic_session_id', $validated['session_id'])
@@ -166,7 +166,7 @@ class ScoreController extends Controller
 
                 foreach ($componentScores as $componentId => $score) {
                     if ($score !== null && $score !== '') {
-                        ScoreEntry::updateOrCreate(
+                        ScoreEntry::on('tenant_sqlite')->updateOrCreate(
                             [
                                 'student_id' => $studentId,
                                 'subject_id' => $validated['subject_id'],
@@ -191,8 +191,8 @@ class ScoreController extends Controller
     public function submitForApproval(Request $request)
     {
         $validated = $request->validate([
-            'class_id' => ['required', 'integer', 'exists:classes,id'],
-            'term_id' => ['required', 'integer', 'exists:terms,id'],
+            'class_id' => ['required', 'integer', 'exists:tenant_sqlite.classes,id'],
+            'term_id' => ['required', 'integer', 'exists:tenant_sqlite.terms,id'],
             'session_id' => ['required', 'integer', 'exists:academic_sessions,id'],
         ]);
 
@@ -200,7 +200,7 @@ class ScoreController extends Controller
             ->where('academic_session_id', $validated['session_id'])
             ->firstOrFail();
 
-        $staff = Staff::where('user_id', Auth::guard('school')->id())->first();
+        $staff = Staff::on('tenant_sqlite')->where('user_id', Auth::guard('school')->id())->first();
         abort_unless($staff, 403, 'Your staff profile is required to submit scores.');
 
         $role = Auth::guard('school')->user()->role;
@@ -216,19 +216,19 @@ class ScoreController extends Controller
 
         $submittedCount = DB::connection('tenant_sqlite')->transaction(function () use ($validated, $staff) {
             // Match the lock used by score entry so a submission sees a stable set of scores.
-            $class = SchoolClass::whereKey($validated['class_id'])->lockForUpdate()->firstOrFail();
-            $students = Student::where('class_id', $class->id)->orderBy('id')->get();
+            $class = SchoolClass::on('tenant_sqlite')->whereKey($validated['class_id'])->lockForUpdate()->firstOrFail();
+            $students = Student::on('tenant_sqlite')->where('class_id', $class->id)->orderBy('id')->get();
 
             if ($students->isEmpty()) {
                 return 0;
             }
 
-            $subjects = Subject::where('section_id', $class->section_id)->orderBy('id')->get();
+            $subjects = Subject::on('tenant_sqlite')->where('section_id', $class->section_id)->orderBy('id')->get();
             abort_unless($subjects->isNotEmpty(), 422, 'No subjects are configured for this class section.');
 
             $componentsBySubject = [];
             foreach ($subjects as $subject) {
-                $components = AssessmentComponent::where('section_id', $class->section_id)
+                $components = AssessmentComponent::on('tenant_sqlite')->where('section_id', $class->section_id)
                     ->where('is_active', true)
                     ->where('type', '!=', 'observation')
                     ->where(function ($query) use ($subject) {
@@ -251,7 +251,7 @@ class ScoreController extends Controller
             foreach ($students as $student) {
                 foreach ($subjects as $subject) {
                     $requiredComponentIds = $componentsBySubject[$subject->id]->pluck('id')->all();
-                    $recordedComponentIds = ScoreEntry::where('student_id', $student->id)
+                    $recordedComponentIds = ScoreEntry::on('tenant_sqlite')->where('student_id', $student->id)
                         ->where('class_id', $class->id)
                         ->where('subject_id', $subject->id)
                         ->where('term_id', $validated['term_id'])
@@ -271,7 +271,7 @@ class ScoreController extends Controller
             $submitted = 0;
 
             foreach ($students as $student) {
-                $approval = ResultApproval::query()
+                $approval = ResultApproval::on('tenant_sqlite')
                     ->where('student_id', $student->id)
                     ->where('term_id', $validated['term_id'])
                     ->where('academic_session_id', $validated['session_id'])
@@ -290,7 +290,7 @@ class ScoreController extends Controller
                         'submitted_by' => $staff->id,
                     ]);
                 } else {
-                    ResultApproval::create([
+                    ResultApproval::on('tenant_sqlite')->create([
                         'student_id' => $student->id,
                         'class_id' => $class->id,
                         'term_id' => $validated['term_id'],
