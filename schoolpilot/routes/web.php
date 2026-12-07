@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Platform\SchoolRegistrationController;
 use App\Http\Controllers\Tenant\StudentController;
 use App\Http\Controllers\Tenant\GuardianController;
 use App\Http\Controllers\Tenant\StaffController;
@@ -41,6 +42,9 @@ use Illuminate\Support\Facades\Schema;
 Route::get('/', function () {
     return view('landing');
 });
+
+Route::get('/register-school', [SchoolRegistrationController::class, 'create'])->name('school-registration.create');
+Route::post('/register-school', [SchoolRegistrationController::class, 'store'])->middleware('throttle:5,10')->name('school-registration.store');
 
 Route::get('/login', function () {
     return view('tenant.login');
