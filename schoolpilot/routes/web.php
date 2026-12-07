@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Platform\SchoolRegistrationController;
+use App\Http\Controllers\Platform\PlatformAuthController;
+use App\Http\Controllers\Platform\RegistrationReviewController;
 use App\Http\Controllers\Tenant\StudentController;
 use App\Http\Controllers\Tenant\GuardianController;
 use App\Http\Controllers\Tenant\StaffController;
@@ -48,13 +50,13 @@ Route::post('/register-school', [SchoolRegistrationController::class, 'store'])-
 
 
 Route::prefix('platform')->name('platform.')->group(function () {
-    Route::get('/login', [\App\Http\Controllers\\Platform\\PlatformAuthController::class, 'create'])->name('login');
-    Route::post('/login', [\App\Http\Controllers\\Platform\\PlatformAuthController::class, 'store'])->middleware('throttle:5,10')->name('login.store');
+    Route::get('/login', [PlatformAuthController::class, 'create'])->name('login');
+    Route::post('/login', [PlatformAuthController::class, 'store'])->middleware('throttle:5,10')->name('login.store');
     Route::middleware('auth:platform')->group(function () {
-        Route::post('/logout', [\App\Http\Controllers\\Platform\\PlatformAuthController::class, 'destroy'])->name('logout');
-        Route::get('/registrations', [\App\Http\Controllers\\Platform\\RegistrationReviewController::class, 'index'])->name('registrations.index');
-        Route::post('/registrations/{registration}/approve', [\App\Http\Controllers\\Platform\\RegistrationReviewController::class, 'approve'])->name('registrations.approve');
-        Route::post('/registrations/{registration}/reject', [\App\Http\Controllers\\Platform\\RegistrationReviewController::class, 'reject'])->name('registrations.reject');
+        Route::post('/logout', [PlatformAuthController::class, 'destroy'])->name('logout');
+        Route::get('/registrations', [RegistrationReviewController::class, 'index'])->name('registrations.index');
+        Route::post('/registrations/{registration}/approve', [RegistrationReviewController::class, 'approve'])->name('registrations.approve');
+        Route::post('/registrations/{registration}/reject', [RegistrationReviewController::class, 'reject'])->name('registrations.reject');
     });
 });
 
