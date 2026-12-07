@@ -17,6 +17,8 @@ class SchoolRegistrationRequest extends Model
         'contact_phone',
         'school_address',
         'status',
+        'reviewed_by',
+        'review_notes',
     ];
 
     protected $casts = [
