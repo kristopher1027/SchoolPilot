@@ -1,0 +1,163 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Platform\PlatformAdmin;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class PlatformRegistrationReviewTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Schema::connection('central_sqlite')->create('platform_admins', function ($table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->string('password');
+            $table->string('role')->default('support');
+            $table->rememberToken();
+            $table->timestamps();
+        });
+
+        Schema::connection('central_sqlite')->create('school_registration_requests', function ($table): void {
+            $table->id();
+            $table->string('school_name');
+            $table->string('school_slug')->unique();
+            $table->string('school_type');
+            $table->string('contact_name');
+            $table->string('contact_email');
+            $table->string('contact_phone');
+            $table->string('school_address')->nullable();
+            $table->string('status')->default('pending');
+            $table->timestamp('reviewed_at')->nullable();
+            $table->unsignedBigInteger('reviewed_by')->nullable();
+            $table->text('review_notes')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    private function createPlatformAdmin(string $role = 'developer'): PlatformAdmin
+    {
+        return PlatformAdmin::query()->create([
+            'name' => 'Platform Operator',
+            'email' => $role . '@schoolpilot.test',
+            'password' => Hash::make('Secure-Platform-Password-2026'),
+            'role' => $role,
+        ]);
+    }
+
+    private function createRegistration(): int
+    {
+        return DB::connection('central_sqlite')->table('school_registration_requests')->insertGetId([
+            'school_name' => 'Example Academy',
+            'school_slug' => 'example-academy',
+            'school_type' => 'combined',
+            'contact_name' => 'School Owner',
+            'contact_email' => 'owner@example.test',
+            'contact_phone' => '+2348012345678',
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    public function test_platform_admin_can_sign_in_and_view_pending_registrations(): void
+    {
+        $this->createPlatformAdmin();
+        $this->createRegistration();
+
+        $this->post('/platform/login', [
+            'email' => 'developer@schoolpilot.test',
+            'password' => 'Secure-Platform-Password-2026',
+        ])->assertRedirect('/platform/registrations');
+
+        $this->get('/platform/registrations')
+            ->assertOk()
+            ->assertSee('Example Academy')
+            ->assertSee('Pending');
+    }
+
+    public function test_unauthenticated_visitors_are_redirected_to_platform_login(): void
+    {
+        $this->get('/platform/registrations')->assertRedirect('/platform/login');
+    }
+
+    public function test_developer_can_approve_a_pending_registration_without_creating_a_tenant(): void
+    {
+        $admin = $this->createPlatformAdmin();
+        $registrationId = $this->createRegistration();
+
+        $this->actingAs($admin, 'platform')
+            ->post('/platform/registrations/' . $registrationId . '/approve', [
+                'review_notes' => 'Application details reviewed.',
+            ])
+            ->assertRedirect('/platform/registrations');
+
+        $this->assertDatabaseHas('school_registration_requests', [
+            'id' => $registrationId,
+            'status' => 'approved',
+            'reviewed_by' => $admin->id,
+            'review_notes' => 'Application details reviewed.',
+        ], 'central_sqlite');
+
+        $this->assertDatabaseCount('tenants', 0, 'central_sqlite');
+    }
+
+    public function test_developer_can_reject_a_pending_registration_with_a_reason(): void
+    {
+        $admin = $this->createPlatformAdmin();
+        $registrationId = $this->createRegistration();
+
+        $this->actingAs($admin, 'platform')
+            ->post('/platform/registrations/' . $registrationId . '/reject', [
+                'review_notes' => 'Please provide valid school details.',
+            ])
+            ->assertRedirect('/platform/registrations');
+
+        $this->assertDatabaseHas('school_registration_requests', [
+            'id' => $registrationId,
+            'status' => 'rejected',
+            'reviewed_by' => $admin->id,
+        ], 'central_sqlite');
+    }
+
+    public function test_support_admin_cannot_approve_registration_requests(): void
+    {
+        $admin = $this->createPlatformAdmin('support');
+        $registrationId = $this->createRegistration();
+
+        $this->actingAs($admin, 'platform')
+            ->post('/platform/registrations/' . $registrationId . '/approve')
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('school_registration_requests', [
+            'id' => $registrationId,
+            'status' => 'pending',
+        ], 'central_sqlite');
+    }
+
+    public function test_a_registration_cannot_be_approved_twice_or_after_rejection(): void
+    {
+        $admin = $this->createPlatformAdmin();
+        $registrationId = $this->createRegistration();
+
+        $this->actingAs($admin, 'platform')
+            ->post('/platform/registrations/' . $registrationId . '/reject', [
+                'review_notes' => 'Duplicate application.',
+            ])->assertRedirect('/platform/registrations');
+
+        $this->actingAs($admin, 'platform')
+            ->post('/platform/registrations/' . $registrationId . '/approve')
+            ->assertConflict();
+
+        $this->assertDatabaseHas('school_registration_requests', [
+            'id' => $registrationId,
+            'status' => 'rejected',
+        ], 'central_sqlite');
+    }
+}
