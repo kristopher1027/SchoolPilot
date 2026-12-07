@@ -43,7 +43,7 @@
                 <label class="block text-sm">Duration (minutes)<input type="number" name="duration_minutes" min="1" max="300" value="30" required class="mt-1 w-full rounded border-gray-300"></label>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="block text-sm">Opens at<input type="datetime-local" name="starts_at" class="mt-1 w-full rounded border-gray-300"></label><label class="block text-sm">Closes at<input type="datetime-local" name="ends_at" class="mt-1 w-full rounded border-gray-300"></label></div>
                 <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="shuffle_questions" value="1"> Shuffle questions</label>
-                <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="show_results" value="1" checked> Show results after submission</label>
+                <input type="hidden" name="show_results" value="0"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="show_results" value="1" checked> Show results after submission</label>
                 <button class="rounded bg-blue-700 px-4 py-2 text-white">Save draft assessment</button>
             </form>
         </div>
@@ -71,7 +71,7 @@
                     </form>
                     <form method="POST" action="{{ $schoolBase }}/cbt/assessments/{{ $assessment->id }}/publish" class="mt-3">@csrf<button class="rounded bg-green-700 px-3 py-2 text-sm text-white">Publish assessment</button></form>
                 @endif
-                <div class="mt-3 text-sm text-gray-600">Questions: {{ $assessment->questions()->count() }}</div>
+                <div class="mt-3 text-sm text-gray-600">Questions: {{ $assessment->questions_count }}</div>
             </article>
         @empty<p class="text-sm text-gray-500">No assessments yet.</p>@endforelse
         </div>{{ $assessments->links() }}
