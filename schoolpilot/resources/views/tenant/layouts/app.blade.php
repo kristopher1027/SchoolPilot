@@ -92,6 +92,10 @@
                 @endif
 
                 {{-- Teachers, HOD, Dean, Admin, Principal can enter scores --}}
+                @if(in_array(Auth::user()->role, ['school_admin', 'principal', 'dean', 'hod']))
+                    <a href="{{ $schoolBase }}/cbt" class="block px-4 py-2 text-white font-medium opacity-100 bg-transparent hover:bg-blue-700 focus:bg-blue-700 focus:outline-none rounded-md transition-colors duration-150">Computer-Based Tests</a>
+                @endif
+
                 @if(in_array(Auth::user()->role, ['school_admin', 'principal', 'dean', 'hod', 'class_teacher', 'subject_teacher']))
                     <a href="{{ $schoolBase }}/scores" class="block px-4 py-2 text-white font-medium opacity-100 bg-transparent hover:bg-blue-700 focus:bg-blue-700 focus:outline-none rounded-md transition-colors duration-150">Score Entry</a>
                 @endif
