@@ -76,7 +76,7 @@ return [
         ],
         'platform_admins' => [
             'driver' => 'eloquent',
-            'model' => App\\Models\\Platform\\PlatformAdmin::class,
+            'model' => App\Models\Platform\PlatformAdmin::class,
         ],
         'users' => [
             'driver' => 'eloquent',
