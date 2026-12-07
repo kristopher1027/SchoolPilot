@@ -7,6 +7,7 @@ use Illuminate\Notifications\Notifiable;
 
 class PlatformAdmin extends Authenticatable
 {
+    protected $connection = 'central_sqlite';
     use Notifiable;
 
     protected $fillable = ['name', 'email', 'password', 'role'];
