@@ -48,13 +48,13 @@ Route::post('/register-school', [SchoolRegistrationController::class, 'store'])-
 
 
 Route::prefix('platform')->name('platform.')->group(function () {
-    Route::get('/login', [\\App\\Http\\Controllers\\Platform\\PlatformAuthController::class, 'create'])->name('login');
-    Route::post('/login', [\\App\\Http\\Controllers\\Platform\\PlatformAuthController::class, 'store'])->middleware('throttle:5,10')->name('login.store');
+    Route::get('/login', [\App\Http\Controllers\\Platform\\PlatformAuthController::class, 'create'])->name('login');
+    Route::post('/login', [\App\Http\Controllers\\Platform\\PlatformAuthController::class, 'store'])->middleware('throttle:5,10')->name('login.store');
     Route::middleware('auth:platform')->group(function () {
-        Route::post('/logout', [\\App\\Http\\Controllers\\Platform\\PlatformAuthController::class, 'destroy'])->name('logout');
-        Route::get('/registrations', [\\App\\Http\\Controllers\\Platform\\RegistrationReviewController::class, 'index'])->name('registrations.index');
-        Route::post('/registrations/{registration}/approve', [\\App\\Http\\Controllers\\Platform\\RegistrationReviewController::class, 'approve'])->name('registrations.approve');
-        Route::post('/registrations/{registration}/reject', [\\App\\Http\\Controllers\\Platform\\RegistrationReviewController::class, 'reject'])->name('registrations.reject');
+        Route::post('/logout', [\App\Http\Controllers\\Platform\\PlatformAuthController::class, 'destroy'])->name('logout');
+        Route::get('/registrations', [\App\Http\Controllers\\Platform\\RegistrationReviewController::class, 'index'])->name('registrations.index');
+        Route::post('/registrations/{registration}/approve', [\App\Http\Controllers\\Platform\\RegistrationReviewController::class, 'approve'])->name('registrations.approve');
+        Route::post('/registrations/{registration}/reject', [\App\Http\Controllers\\Platform\\RegistrationReviewController::class, 'reject'])->name('registrations.reject');
     });
 });
 
