@@ -7,6 +7,7 @@ use App\Http\Controllers\Tenant\StaffHrController;
 use App\Http\Controllers\Tenant\PayrollController;
 use App\Http\Controllers\Tenant\AcademicController;
 use App\Http\Controllers\Tenant\ScoreController;
+use App\Http\Controllers\Tenant\CbtController;
 use App\Http\Controllers\Tenant\ResultController;
 use App\Http\Controllers\Tenant\TeacherController;
 use App\Http\Controllers\Tenant\AssignmentController;
@@ -432,6 +433,14 @@ Route::prefix('school/{school}')->group(function () {
             Route::middleware(RoleMiddleware::class . ':school_admin,principal,dean,hod,class_teacher')->group(function () {
                 Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
                 Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
+            });
+
+            Route::middleware(RoleMiddleware::class . ':school_admin,principal,dean,hod')->group(function () {
+                Route::get('/cbt', [CbtController::class, 'index']);
+                Route::post('/cbt/questions', [CbtController::class, 'storeQuestion']);
+                Route::post('/cbt/assessments', [CbtController::class, 'storeAssessment']);
+                Route::post('/cbt/assessments/{assessment}/questions', [CbtController::class, 'attachQuestion'])->whereNumber('assessment');
+                Route::post('/cbt/assessments/{assessment}/publish', [CbtController::class, 'publish'])->whereNumber('assessment');
             });
 
             Route::middleware(RoleMiddleware::class . ':school_admin,principal,dean,hod,class_teacher,subject_teacher')->group(function () {
