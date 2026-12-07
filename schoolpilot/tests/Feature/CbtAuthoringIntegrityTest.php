@@ -14,8 +14,8 @@ class CbtAuthoringIntegrityTest extends TestCase
         $this->assertStringContainsString("Schema::create('cbt_questions'", $migration);
         $this->assertStringContainsString("Schema::create('cbt_assessments'", $migration);
         $this->assertStringContainsString("Schema::create('cbt_assessment_questions'", $migration);
-        $this->assertStringContainsString("protected $connection = 'tenant_sqlite'", file_get_contents(app_path('Models/Tenant/CbtQuestion.php')));
-        $this->assertStringContainsString("protected $connection = 'tenant_sqlite'", file_get_contents(app_path('Models/Tenant/CbtAssessment.php')));
+        $this->assertStringContainsString("protected \$connection = 'tenant_sqlite'", file_get_contents(app_path('Models/Tenant/CbtQuestion.php')));
+        $this->assertStringContainsString("protected \$connection = 'tenant_sqlite'", file_get_contents(app_path('Models/Tenant/CbtAssessment.php')));
         $this->assertStringContainsString("DB::connection('tenant_sqlite')->transaction(", $controller);
         $this->assertStringContainsString("Only draft assessments can be edited.", $controller);
         $this->assertStringContainsString("Add at least one question before publishing the assessment.", $controller);
