@@ -20,7 +20,7 @@ class CbtController extends Controller
     public function index()
     {
         $questions = CbtQuestion::on('tenant_sqlite')->with(['section', 'subject'])->latest()->paginate(15, ['*'], 'questions_page');
-        $assessments = CbtAssessment::on('tenant_sqlite')->with(['schoolClass', 'subject', 'academicSession', 'term'])->latest()->paginate(15, ['*'], 'assessments_page');
+        $assessments = CbtAssessment::on('tenant_sqlite')->with(['schoolClass', 'subject', 'academicSession', 'term'])->withCount('questions')->latest()->paginate(15, ['*'], 'assessments_page');
         $sections = \App\Models\Tenant\Section::on('tenant_sqlite')->orderBy('name')->get();
         $classes = SchoolClass::on('tenant_sqlite')->orderBy('name')->get();
         $subjects = Subject::on('tenant_sqlite')->orderBy('name')->get();
