@@ -1,19 +1,19 @@
 <?php
 
-namespace App\\Http\\Controllers\\Tenant;
+namespace App\Http\Controllers\Tenant;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\Tenant\\AcademicSession;
-use App\\Models\\Tenant\\CbtAssessment;
-use App\\Models\\Tenant\\CbtQuestion;
-use App\\Models\\Tenant\\SchoolClass;
-use App\\Models\\Tenant\\Subject;
-use App\\Models\\Tenant\\Term;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\Rule;
-use Illuminate\\Validation\\ValidationException;
+use App\Http\Controllers\Controller;
+use App\Models\Tenant\AcademicSession;
+use App\Models\Tenant\CbtAssessment;
+use App\Models\Tenant\CbtQuestion;
+use App\Models\Tenant\SchoolClass;
+use App\Models\Tenant\Subject;
+use App\Models\Tenant\Term;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class CbtController extends Controller
 {
@@ -21,7 +21,7 @@ class CbtController extends Controller
     {
         $questions = CbtQuestion::on('tenant_sqlite')->with(['section', 'subject'])->latest()->paginate(15, ['*'], 'questions_page');
         $assessments = CbtAssessment::on('tenant_sqlite')->with(['schoolClass', 'subject', 'academicSession', 'term'])->latest()->paginate(15, ['*'], 'assessments_page');
-        $sections = \\App\\Models\\Tenant\\Section::on('tenant_sqlite')->orderBy('name')->get();
+        $sections = \App\Models\Tenant\Section::on('tenant_sqlite')->orderBy('name')->get();
         $classes = SchoolClass::on('tenant_sqlite')->orderBy('name')->get();
         $subjects = Subject::on('tenant_sqlite')->orderBy('name')->get();
         $sessions = AcademicSession::on('tenant_sqlite')->orderByDesc('start_date')->get();
