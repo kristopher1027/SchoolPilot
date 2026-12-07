@@ -13,7 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->redirectGuestsTo('/login');
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('platform/*') ? '/platform/login' : '/login');
 
         // Trust the Codespace proxy.
         $middleware->trustProxies(at: '*');
