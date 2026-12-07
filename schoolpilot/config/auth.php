@@ -46,6 +46,10 @@ return [
             'driver' => 'session',
             'provider' => 'school_users',
         ],
+        'platform' => [
+            'driver' => 'session',
+            'provider' => 'platform_admins',
+        ],
     ],
 
     /*
