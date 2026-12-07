@@ -56,7 +56,7 @@
     <div class="wrap nav">
         <a class="brand" href="/" aria-label="SchoolPilot home"><span class="mark">S</span>SchoolPilot</a>
         <a class="nav-link" href="#features">Platform features</a>
-        <a class="nav-cta" href="/login">School Login</a>
+        <div style="display:flex;align-items:center;gap:12px"><a class="nav-link" href="/login">School Login</a><a class="nav-cta" href="/register-school">Register your school</a></div>
     </div>
 </header>
 <main>
@@ -67,8 +67,8 @@
                 <h1>Spend less time managing. More time helping students grow.</h1>
                 <p class="lead">SchoolPilot brings the everyday work of running a school into one organised place — from student and staff records to classes, academic sessions, scores and results.</p>
                 <div class="actions">
-                    <a class="button" href="/login">School Login <span aria-hidden="true">&nbsp;→</span></a>
-                    <a class="secondary" href="#features">Explore the platform</a>
+                    <a class="button" href="/register-school">Register your school <span aria-hidden="true">&nbsp;→</span></a>
+                    <a class="secondary" href="/login">Already have an account? Sign in</a>
                 </div>
             </div>
             <div class="preview" aria-label="Illustrative SchoolPilot dashboard preview">
@@ -101,8 +101,9 @@
     <section class="bottom">
         <div class="wrap">
             <h2>Ready to explore SchoolPilot?</h2>
-            <p>Sign in with your school account to access your own workspace.</p>
-            <a class="button" href="/login">School Login →</a>
+            <p>Start by submitting your school details. Our team will guide you through setting up your school workspace.</p>
+            <a class="button" href="/register-school">Register your school →</a>
+            <p><a href="/login" style="color:#c4d2df;text-decoration:underline">Already have a school account? Sign in</a></p>
         </div>
     </section>
 </main>
