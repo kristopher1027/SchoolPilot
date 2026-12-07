@@ -14,7 +14,13 @@ class PlatformRegistrationReviewTest extends TestCase
     {
         parent::setUp();
 
-        Schema::connection('central_sqlite')->create('tenants', function ($table): void {\n            $table->string('id')->primary();\n            $table->json('data')->nullable();\n            $table->timestamps();\n        });\n\n        Schema::connection('central_sqlite')->create('platform_admins', function ($table): void {
+        Schema::connection('central_sqlite')->create('tenants', function ($table): void {
+            $table->string('id')->primary();
+            $table->json('data')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::connection('central_sqlite')->create('platform_admins', function ($table): void {
             $table->id();
             $table->string('name');
             $table->string('email')->unique();
