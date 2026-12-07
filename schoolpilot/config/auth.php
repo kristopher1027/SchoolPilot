@@ -46,6 +46,10 @@ return [
             'driver' => 'session',
             'provider' => 'school_users',
         ],
+        'platform' => [
+            'driver' => 'session',
+            'provider' => 'platform_admins',
+        ],
     ],
 
     /*
@@ -69,6 +73,10 @@ return [
         'school_users' => [
             'driver' => 'eloquent',
             'model' => App\Models\Tenant\User::class,
+        ],
+        'platform_admins' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\Platform\PlatformAdmin::class,
         ],
         'users' => [
             'driver' => 'eloquent',
