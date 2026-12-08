@@ -66,6 +66,17 @@ class UseSchoolDatabaseIsolationTest extends TestCase
             $table->integer('last_activity')->index();
         });
 
+        Schema::connection('central_sqlite')->create('subscriptions', function (Blueprint $table): void {
+            $table->id();
+            $table->string('school_id');
+            $table->string('plan');
+            $table->decimal('amount', 12, 2);
+            $table->date('starts_at');
+            $table->date('ends_at');
+            $table->string('status')->default('active');
+            $table->timestamps();
+        });
+
         Config::set('session.driver', 'database');
         Config::set('session.connection', 'central_sqlite');
         Config::set('session.table', 'sessions');
