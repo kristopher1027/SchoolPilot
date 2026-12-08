@@ -1,14 +1,18 @@
 <?php
 
-namespace App\Http\Controllers\Platform;
+namespace App\\Http\\Controllers\\Platform;
 
-use App\Http\Controllers\Controller;
-use App\Models\Platform\SchoolRegistrationRequest;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\View\View;
+use App\\Http\\Controllers\\Controller;
+use App\\Models\\Platform\\SchoolRegistrationRequest;
+use App\\Models\\Platform\\Tenant;
+use Illuminate\\Console\\Command;
+use Illuminate\\Http\\RedirectResponse;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\Artisan;
+use Illuminate\\Support\\Facades\\Auth;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Str;
+use Illuminate\\View\\View;
 
 class RegistrationReviewController extends Controller
 {
@@ -49,8 +53,52 @@ class RegistrationReviewController extends Controller
             ])->save();
         });
 
-        return redirect()->route('platform.registrations.index')
-            ->with('status', 'Registration approved. School provisioning is the next step.');
+        return $this->provisionApprovedRegistration($registration->fresh());
+    }
+
+    public function provision(Request $request, SchoolRegistrationRequest $registration): RedirectResponse
+    {
+        $this->authorizeReview();
+
+        abort_unless($registration->status === 'approved', 409, 'Only approved registrations can be provisioned.');
+        abort_if($registration->provisioned_at !== null, 409, 'This registration has already been provisioned.');
+
+        return $this->provisionApprovedRegistration($registration);
+    }
+
+    private function provisionApprovedRegistration(SchoolRegistrationRequest $registration): RedirectResponse
+    {
+        abort_unless($registration->status === 'approved', 409, 'Only approved registrations can be provisioned.');
+        abort_if($registration->provisioned_at !== null, 409, 'This registration has already been provisioned.');
+
+        $temporaryPassword = Str::password(24);
+        $exitCode = Artisan::call('school:create', [
+            'name' => $registration->school_name,
+            'slug' => $registration->school_slug,
+            'email' => $registration->contact_email,
+            '--generated-password' => $temporaryPassword,
+        ]);
+
+        if ($exitCode !== Command::SUCCESS) {
+            return redirect()->route('platform.registrations.index', ['status' => 'approved'])
+                ->with('status', 'Registration is approved, but provisioning failed. Review the provisioning logs and retry.');
+        }
+
+        $tenant = Tenant::query()->where('data->slug', $registration->school_slug)->firstOrFail();
+
+        $registration->forceFill([
+            'tenant_id' => $tenant->id,
+            'provisioned_at' => now(),
+        ])->save();
+
+        return redirect()->route('platform.registrations.index', ['status' => 'approved'])
+            ->with('status', 'School provisioned. Copy the temporary administrator credentials now; they will only be shown once.')
+            ->with('provisioned_credentials', [
+                'school_name' => $registration->school_name,
+                'school_url' => url('/school/' . $registration->school_slug),
+                'email' => $registration->contact_email,
+                'temporary_password' => $temporaryPassword,
+            ]);
     }
 
     public function reject(Request $request, SchoolRegistrationRequest $registration): RedirectResponse
