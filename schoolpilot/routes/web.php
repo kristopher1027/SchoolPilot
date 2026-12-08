@@ -59,7 +59,7 @@ Route::prefix('platform')->name('platform.')->group(function () {
         Route::post('/registrations/{registration}/approve', [RegistrationReviewController::class, 'approve'])->name('registrations.approve');
         Route::post('/registrations/{registration}/reject', [RegistrationReviewController::class, 'reject'])->name('registrations.reject');
         Route::post('/registrations/{registration}/provision', [RegistrationReviewController::class, 'provision'])->name('registrations.provision');
-        Route::get('/tenants', [TenantManagementController::class, 'index'])->name('tenants.index');
+        Route::get('/tenants', [TenantManagementController::class, 'index'])->name('tenants.index');\n        Route::get('/subscriptions', [SubscriptionManagementController::class, 'index'])->name('subscriptions.index');\n        Route::post('/subscriptions', [SubscriptionManagementController::class, 'store'])->name('subscriptions.store');\n        Route::post('/subscriptions/{subscription}/cancel', [SubscriptionManagementController::class, 'cancel'])->whereNumber('subscription')->name('subscriptions.cancel');
         Route::post('/tenants/{tenant}/suspend', [TenantManagementController::class, 'suspend'])->name('tenants.suspend');
         Route::post('/tenants/{tenant}/reactivate', [TenantManagementController::class, 'reactivate'])->name('tenants.reactivate');
     });
