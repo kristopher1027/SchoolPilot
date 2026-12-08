@@ -1,13 +1,13 @@
 <?php
 
-namespace App\Http\Controllers\Platform;
+namespace App\\Http\\Controllers\\Platform;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\View\View;
+use App\\Http\\Controllers\\Controller;
+use Illuminate\\Http\\RedirectResponse;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\Auth;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\View\\View;
 
 class SubscriptionManagementController extends Controller
 {
@@ -51,9 +51,8 @@ class SubscriptionManagementController extends Controller
 
         DB::connection('central_sqlite')->transaction(function () use ($validated): void {
             $today = now()->toDateString();
-            $subscriptions = DB::connection('central_sqlite')->table('subscriptions');
 
-            $subscriptions
+            DB::connection('central_sqlite')->table('subscriptions')
                 ->where('school_id', $validated['school_id'])
                 ->where('status', 'active')
                 ->where('ends_at', '<', $today)
@@ -62,7 +61,8 @@ class SubscriptionManagementController extends Controller
             $startsTodayOrEarlier = $validated['starts_at'] <= $today;
             if ($startsTodayOrEarlier) {
                 // A paid plan replaces any currently active free trial.
-                $subscriptions
+                // Build a fresh query so the expired-subscription filters are not reused.
+                DB::connection('central_sqlite')->table('subscriptions')
                     ->where('school_id', $validated['school_id'])
                     ->where('status', 'active')
                     ->where('plan', 'Free Trial')
