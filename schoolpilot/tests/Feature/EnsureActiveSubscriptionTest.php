@@ -105,6 +105,24 @@ class EnsureActiveSubscriptionTest extends TestCase
         $this->get('/_subscription-check/alpha')->assertOk()->assertSee('workspace');
     }
 
+    public function test_future_paid_subscription_does_not_interrupt_an_active_trial(): void
+    {
+        $this->createSubscription('active', now()->toDateString(), now()->addDays(29)->toDateString());
+
+        DB::connection('central_sqlite')->table('subscriptions')->insert([
+            'school_id' => 'alpha-id',
+            'plan' => 'Standard',
+            'amount' => 25000,
+            'starts_at' => now()->addDays(30)->toDateString(),
+            'ends_at' => now()->addYear()->toDateString(),
+            'status' => 'active',
+            'created_at' => now()->addSecond(),
+            'updated_at' => now()->addSecond(),
+        ]);
+
+        $this->get('/_subscription-check/alpha')->assertOk()->assertSee('workspace');
+    }
+
     public function test_expired_free_trial_pauses_workspace_access(): void
     {
         DB::connection('central_sqlite')->table('subscriptions')->insert([
