@@ -56,7 +56,9 @@ class TenantStorageUsageService
         $databaseQuotaBytes = $plan?->database_quota_mb !== null ? (int) $plan->database_quota_mb * 1024 * 1024 : null;
         $fileQuotaBytes = $plan?->file_storage_quota_mb !== null ? (int) $plan->file_storage_quota_mb * 1024 * 1024 : null;
 
-        $students = Student::query()->where('status', 'active')->count();
+        $students = Schema::connection('tenant_sqlite')->hasTable('students')
+            ? Student::query()->where('status', 'active')->count()
+            : 0;
 
         return [
             'plan_name' => $subscription?->plan ?? 'Legacy / no active subscription',
