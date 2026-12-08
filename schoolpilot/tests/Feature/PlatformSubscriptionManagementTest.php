@@ -31,6 +31,22 @@ class PlatformSubscriptionManagementTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::connection('central_sqlite')->create('subscription_plans', function ($table): void {
+            $table->id();
+            $table->string('code')->unique();
+            $table->string('name');
+            $table->decimal('amount', 12, 2)->nullable();
+            $table->string('currency', 3)->default('NGN');
+            $table->string('billing_cycle', 20)->default('annual');
+            $table->unsignedInteger('student_limit')->nullable();
+            $table->unsignedInteger('database_quota_mb')->nullable();
+            $table->unsignedInteger('file_storage_quota_mb')->nullable();
+            $table->boolean('is_custom_pricing')->default(false);
+            $table->boolean('is_active')->default(true);
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->timestamps();
+        });
+
         Schema::connection('central_sqlite')->create('platform_admins', function ($table): void {
             $table->id();
             $table->string('name');
@@ -250,4 +266,106 @@ class PlatformSubscriptionManagementTest extends TestCase
 
         $this->assertDatabaseCount('subscriptions', 0, 'central_sqlite');
     }
+    public function test_developer_can_create_and_manage_subscription_plan_catalogue(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin, 'platform')
+            ->post('/platform/subscription-plans', [
+                'code' => 'starter',
+                'name' => 'Starter',
+                'amount' => 120000,
+                'billing_cycle' => 'annual',
+                'student_limit' => 200,
+                'database_quota_mb' => 250,
+                'file_storage_quota_mb' => 1024,
+                'sort_order' => 1,
+                'is_active' => 1,
+            ])
+            ->assertRedirect('/platform/subscription-plans');
+
+        $this->assertDatabaseHas('subscription_plans', [
+            'code' => 'starter',
+            'amount' => 120000,
+            'student_limit' => 200,
+            'database_quota_mb' => 250,
+            'file_storage_quota_mb' => 1024,
+            'currency' => 'NGN',
+            'billing_cycle' => 'annual',
+        ], 'central_sqlite');
+
+        $planId = DB::connection('central_sqlite')->table('subscription_plans')->where('code', 'starter')->value('id');
+
+        $this->post('/platform/subscription-plans/' . $planId, [
+            'code' => 'starter',
+            'name' => 'Starter Updated',
+            'amount' => 125000,
+            'billing_cycle' => 'annual',
+            'student_limit' => 220,
+            'database_quota_mb' => 300,
+            'file_storage_quota_mb' => 1200,
+            'sort_order' => 1,
+            'is_active' => 1,
+        ])->assertRedirect('/platform/subscription-plans');
+
+        $this->assertDatabaseHas('subscription_plans', [
+            'id' => $planId,
+            'name' => 'Starter Updated',
+            'amount' => 125000,
+            'student_limit' => 220,
+        ], 'central_sqlite');
+
+        $this->post('/platform/subscription-plans/' . $planId . '/toggle')
+            ->assertRedirect('/platform/subscription-plans');
+
+        $this->assertDatabaseHas('subscription_plans', [
+            'id' => $planId,
+            'is_active' => 0,
+        ], 'central_sqlite');
+    }
+
+    public function test_enterprise_plan_supports_custom_pricing_and_unlimited_quotas(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin, 'platform')
+            ->post('/platform/subscription-plans', [
+                'code' => 'enterprise',
+                'name' => 'Enterprise',
+                'billing_cycle' => 'annual',
+                'is_custom_pricing' => 1,
+                'sort_order' => 4,
+                'is_active' => 1,
+            ])
+            ->assertRedirect('/platform/subscription-plans');
+
+        $this->assertDatabaseHas('subscription_plans', [
+            'code' => 'enterprise',
+            'amount' => null,
+            'is_custom_pricing' => 1,
+            'student_limit' => null,
+            'database_quota_mb' => null,
+            'file_storage_quota_mb' => null,
+        ], 'central_sqlite');
+    }
+
+    public function test_support_admin_can_view_plans_but_cannot_create_or_edit_them(): void
+    {
+        $admin = $this->createAdmin('support');
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/subscription-plans')
+            ->assertOk()
+            ->assertSee('Subscription plans')
+            ->assertSee('read-only access');
+
+        $this->post('/platform/subscription-plans', [
+            'code' => 'starter',
+            'name' => 'Starter',
+            'amount' => 120000,
+            'billing_cycle' => 'annual',
+            'sort_order' => 1,
+        ])->assertForbidden();
+    }
+
 }
