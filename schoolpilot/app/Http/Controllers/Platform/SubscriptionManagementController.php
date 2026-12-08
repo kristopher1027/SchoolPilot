@@ -51,20 +51,32 @@ class SubscriptionManagementController extends Controller
 
         DB::connection('central_sqlite')->transaction(function () use ($validated): void {
             $today = now()->toDateString();
+            $subscriptions = DB::connection('central_sqlite')->table('subscriptions');
 
-            DB::connection('central_sqlite')->table('subscriptions')
+            $subscriptions
                 ->where('school_id', $validated['school_id'])
                 ->where('status', 'active')
                 ->where('ends_at', '<', $today)
                 ->update(['status' => 'expired', 'updated_at' => now()]);
 
-            $hasActive = DB::connection('central_sqlite')->table('subscriptions')
+            $startsTodayOrEarlier = $validated['starts_at'] <= $today;
+            if ($startsTodayOrEarlier) {
+                // A paid plan replaces any currently active free trial.
+                $subscriptions
+                    ->where('school_id', $validated['school_id'])
+                    ->where('status', 'active')
+                    ->where('plan', 'Free Trial')
+                    ->update(['status' => 'cancelled', 'updated_at' => now()]);
+            }
+
+            $hasOverlap = DB::connection('central_sqlite')->table('subscriptions')
                 ->where('school_id', $validated['school_id'])
                 ->where('status', 'active')
-                ->where('ends_at', '>=', $today)
+                ->where('starts_at', '<=', $validated['ends_at'])
+                ->where('ends_at', '>=', $validated['starts_at'])
                 ->exists();
 
-            abort_if($hasActive, 409, 'This school already has an active subscription. Cancel it before assigning another.');
+            abort_if($hasOverlap, 409, 'This school already has a subscription covering part of the selected period.');
 
             DB::connection('central_sqlite')->table('subscriptions')->insert([
                 'school_id' => $validated['school_id'],
