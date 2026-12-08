@@ -68,9 +68,21 @@ class EnsureActiveSubscription
             return $next($request);
         }
 
+        $displayStatus = $subscription->status;
+        if ($subscription->status === 'active') {
+            if ($subscription->ends_at < $today && $subscription->plan === 'Free Trial') {
+                $displayStatus = 'trial expired';
+            } elseif ($subscription->starts_at > $today) {
+                $displayStatus = 'not started';
+            } elseif ($subscription->ends_at < $today) {
+                $displayStatus = 'expired';
+            }
+        }
+
         return response()->view('tenant.subscription-required', [
-            'subscriptionStatus' => $subscription->status,
+            'subscriptionStatus' => $displayStatus,
             'subscriptionEndsAt' => $subscription->ends_at,
+            'subscriptionPlan' => $subscription->plan,
         ], 402);
     }
 }
