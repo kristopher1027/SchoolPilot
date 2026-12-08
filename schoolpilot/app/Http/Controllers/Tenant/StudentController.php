@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Validator;
+use App\Services\Subscriptions\TenantStorageUsageService;
 
 class StudentController extends Controller
 {
@@ -167,6 +168,13 @@ class StudentController extends Controller
 
             $data['admission_no'] = $admissionNumber;
             $data['status'] = 'active';
+
+            try {
+                app(TenantStorageUsageService::class)->assertCanAddStudents((string) $request->route('school'), 1);
+            } catch (ValidationException $exception) {
+                $errors[] = "Row {$rowNumber}: " . implode(' ', $exception->errors()['student_limit'] ?? $exception->errors()['database_quota'] ?? ['The school has reached its plan limit.']);
+                continue;
+            }
             $enrolled = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
                 if (! empty($data['class_id'])) {
                     SchoolClass::query()->whereKey($data['class_id'])->lockForUpdate()->firstOrFail();
@@ -218,6 +226,12 @@ class StudentController extends Controller
     {
         $data = $this->validatedStudentData($request);
         $data['status'] = 'active';
+
+        try {
+            app(TenantStorageUsageService::class)->assertCanAddStudents((string) $request->route('school'), 1);
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors())->withInput();
+        }
 
         try {
             $student = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
