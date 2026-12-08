@@ -13,7 +13,7 @@
 <main class="wrap content">
     <h1>School subscriptions</h1>
     <p>Assign and monitor manually managed school subscriptions. Payment collection is not included in this workflow.</p>
-    <nav class="links"><a href="{{ route('platform.tenants.index') }}">School tenants</a><a href="{{ route('platform.registrations.index') }}">Registration requests</a></nav>
+    <nav class="links"><a href="{{ route('platform.tenants.index') }}">School tenants</a><a href="{{ route('platform.registrations.index') }}">Registration requests</a><a href="{{ route('platform.subscription-plans.index') }}">Subscription plans</a></nav>
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
 
     @if(auth('platform')->user()->role === 'developer')
