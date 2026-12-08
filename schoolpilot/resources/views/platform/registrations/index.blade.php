@@ -13,6 +13,17 @@
 <main class="wrap content">
     <div class="heading"><div><h1>School registration requests</h1><p>Review applications submitted through the public SchoolPilot website.</p></div><div class="muted">Signed in as {{ auth('platform')->user()->name }}</div></div>
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
+    @if(session('provisioned_credentials'))
+        <section style="margin:16px 0;padding:18px;border:1px solid #b7dfd0;border-radius:12px;background:#e8f7f0;color:#075b43">
+            <h2 style="margin:0 0 8px;font-size:1.15rem">Temporary administrator credentials</h2>
+            <p style="margin:0 0 12px;color:#075b43">These credentials are shown only in this response. Copy and deliver them to the school contact through a secure channel. Do not share them in public.</p>
+            <div><strong>School:</strong> {{ session('provisioned_credentials.school_name') }}</div>
+            <div><strong>School login:</strong> {{ session('provisioned_credentials.school_url') }}</div>
+            <div><strong>Email:</strong> {{ session('provisioned_credentials.email') }}</div>
+            <div><strong>Temporary password:</strong> <code>{{ session('provisioned_credentials.temporary_password') }}</code></div>
+        </section>
+    @endif
+
     <nav class="tabs">
         @foreach(['pending'=>'Pending','approved'=>'Approved','rejected'=>'Rejected','all'=>'All requests'] as $key=>$label)
             <a class="{{ $status === $key ? 'active' : '' }}" href="{{ route('platform.registrations.index', ['status'=>$key]) }}">{{ $label }}</a>
@@ -33,9 +44,16 @@
                     <td>
                         @if($registration->status === 'pending' && auth('platform')->user()->role === 'developer')
                         <div class="actions">
-                            <form method="POST" action="{{ route('platform.registrations.approve',$registration) }}">@csrf<textarea name="review_notes" maxlength="1000" placeholder="Optional approval note"></textarea><button class="approve" type="submit">Approve request</button></form>
+                            <form method="POST" action="{{ route('platform.registrations.approve',$registration) }}">@csrf<textarea name="review_notes" maxlength="1000" placeholder="Optional approval note"></textarea><button class="approve" type="submit">Approve & provision</button></form>
                             <form method="POST" action="{{ route('platform.registrations.reject',$registration) }}">@csrf<textarea name="review_notes" required minlength="3" maxlength="1000" placeholder="Reason for rejection"></textarea><button class="reject" type="submit">Reject request</button></form>
                         </div>
+                        @elseif($registration->status === 'approved' && !$registration->provisioned_at && auth('platform')->user()->role === 'developer')
+                            <form method="POST" action="{{ route('platform.registrations.provision',$registration) }}">@csrf<button class="approve" type="submit">Retry provisioning</button></form>
+                            <div class="muted">Approved, awaiting provisioning</div>
+                        @elseif($registration->provisioned_at)
+                            <span class="status">Provisioned</span>
+                            <div class="muted">School tenant ID: {{ $registration->tenant_id }}</div>
+                            <div class="muted">Provisioned {{ $registration->provisioned_at->format('d M Y, H:i') }}</div>
                         @elseif($registration->reviewed_at)
                             <div class="muted">Reviewed {{ $registration->reviewed_at->format('d M Y') }}</div>
                         @else
