@@ -19,9 +19,12 @@ class SchoolRegistrationRequest extends Model
         'status',
         'reviewed_by',
         'review_notes',
+        'tenant_id',
+        'provisioned_at',
     ];
 
     protected $casts = [
         'reviewed_at' => 'datetime',
+        'provisioned_at' => 'datetime',
     ];
 }
