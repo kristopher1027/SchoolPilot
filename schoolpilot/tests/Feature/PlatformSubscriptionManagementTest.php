@@ -129,6 +129,17 @@ class PlatformSubscriptionManagementTest extends TestCase
         $admin = $this->createAdmin('support');
         $tenantId = $this->createTenant();
 
+        DB::connection('central_sqlite')->table('subscriptions')->insert([
+            'school_id' => $tenantId,
+            'plan' => 'Standard',
+            'amount' => 25000,
+            'starts_at' => now()->subMonth()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         $this->actingAs($admin, 'platform')
             ->get('/platform/subscriptions')
             ->assertOk()
