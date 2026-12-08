@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Platform\PlatformAdmin;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -104,7 +105,7 @@ class PlatformRegistrationReviewTest extends TestCase
                 'name' => 'Example Academy',
                 'slug' => 'example-academy',
                 'email' => 'owner@example.test',
-                '--generated-password' => \\Mockery::type('string'),
+                '--generated-password' => \Mockery::type('string'),
             ])
             ->andReturn(1);
 
