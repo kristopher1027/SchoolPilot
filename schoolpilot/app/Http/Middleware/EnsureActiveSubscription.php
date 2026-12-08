@@ -40,29 +40,49 @@ class EnsureActiveSubscription
             return $next($request);
         }
 
-        $subscription = $central->table('subscriptions')
-            ->where('school_id', $tenant->id)
+        $today = now()->toDateString();
+        $subscriptions = $central->table('subscriptions')
+            ->where('school_id', $tenant->id);
+
+        // Prefer a subscription that is effective today. A future-dated paid
+        // renewal must not interrupt a trial or currently paid period.
+        $subscription = (clone $subscriptions)
+            ->where('status', 'active')
+            ->where('starts_at', '<=', $today)
+            ->where('ends_at', '>=', $today)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->first();
 
+        if ($subscription) {
+            return $next($request);
+        }
+
         // Tenants that predate subscription management are grandfathered in.
+        $subscription = $subscriptions
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+
         if (! $subscription) {
             return $next($request);
         }
 
-        $today = now()->toDateString();
-        $isCurrent = $subscription->status === 'active'
-            && $subscription->starts_at <= $today
-            && $subscription->ends_at >= $today;
-
-        if ($isCurrent) {
-            return $next($request);
+        $displayStatus = $subscription->status;
+        if ($subscription->status === 'active') {
+            if ($subscription->ends_at < $today && $subscription->plan === 'Free Trial') {
+                $displayStatus = 'trial expired';
+            } elseif ($subscription->starts_at > $today) {
+                $displayStatus = 'not started';
+            } elseif ($subscription->ends_at < $today) {
+                $displayStatus = 'expired';
+            }
         }
 
         return response()->view('tenant.subscription-required', [
-            'subscriptionStatus' => $subscription->status,
+            'subscriptionStatus' => $displayStatus,
             'subscriptionEndsAt' => $subscription->ends_at,
+            'subscriptionPlan' => $subscription->plan,
         ], 402);
     }
 }

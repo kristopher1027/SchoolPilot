@@ -95,6 +95,83 @@ class PlatformSubscriptionManagementTest extends TestCase
         $this->assertDatabaseHas('subscriptions', ['id' => $subscriptionId, 'status' => 'cancelled'], 'central_sqlite');
     }
 
+    public function test_paid_subscription_replaces_a_school_free_trial(): void
+    {
+        $admin = $this->createAdmin();
+        $tenantId = $this->createTenant();
+
+        DB::connection('central_sqlite')->table('subscriptions')->insert([
+            'school_id' => $tenantId,
+            'plan' => 'Free Trial',
+            'amount' => 0,
+            'starts_at' => now()->toDateString(),
+            'ends_at' => now()->addDays(29)->toDateString(),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin, 'platform')
+            ->post('/platform/subscriptions', [
+                'school_id' => $tenantId,
+                'plan' => 'Standard',
+                'amount' => '25000.00',
+                'starts_at' => now()->toDateString(),
+                'ends_at' => now()->addYear()->toDateString(),
+            ])
+            ->assertRedirect('/platform/subscriptions')
+            ->assertSessionHas('status', 'Subscription assigned successfully.');
+
+        $this->assertDatabaseHas('subscriptions', [
+            'school_id' => $tenantId,
+            'plan' => 'Free Trial',
+            'status' => 'cancelled',
+        ], 'central_sqlite');
+        $this->assertDatabaseHas('subscriptions', [
+            'school_id' => $tenantId,
+            'plan' => 'Standard',
+            'status' => 'active',
+        ], 'central_sqlite');
+    }
+
+    public function test_future_paid_subscription_can_be_scheduled_without_cancelling_trial(): void
+    {
+        $admin = $this->createAdmin();
+        $tenantId = $this->createTenant();
+
+        DB::connection('central_sqlite')->table('subscriptions')->insert([
+            'school_id' => $tenantId,
+            'plan' => 'Free Trial',
+            'amount' => 0,
+            'starts_at' => now()->toDateString(),
+            'ends_at' => now()->addDays(29)->toDateString(),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin, 'platform')
+            ->post('/platform/subscriptions', [
+                'school_id' => $tenantId,
+                'plan' => 'Standard',
+                'amount' => '25000.00',
+                'starts_at' => now()->addDays(30)->toDateString(),
+                'ends_at' => now()->addYear()->toDateString(),
+            ])
+            ->assertRedirect('/platform/subscriptions');
+
+        $this->assertDatabaseHas('subscriptions', [
+            'school_id' => $tenantId,
+            'plan' => 'Free Trial',
+            'status' => 'active',
+        ], 'central_sqlite');
+        $this->assertDatabaseHas('subscriptions', [
+            'school_id' => $tenantId,
+            'plan' => 'Standard',
+            'status' => 'active',
+        ], 'central_sqlite');
+    }
+
     public function test_a_school_cannot_receive_a_second_current_subscription(): void
     {
         $admin = $this->createAdmin();

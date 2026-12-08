@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -156,6 +157,27 @@ class SchoolCreateCommand extends Command
                 'status' => 'active',
             ]);
 
+            // Start the free trial only after the tenant is fully provisioned.
+            // The existence check keeps provisioning retries from resetting a trial.
+            if (
+                Schema::connection('central_sqlite')->hasTable('subscriptions') &&
+                ! DB::connection('central_sqlite')->table('subscriptions')
+                    ->where('school_id', $tenant->id)
+                    ->exists()
+            ) {
+                $trialStartsAt = now()->startOfDay();
+                DB::connection('central_sqlite')->table('subscriptions')->insert([
+                    'school_id' => $tenant->id,
+                    'plan' => 'Free Trial',
+                    'amount' => 0,
+                    'starts_at' => $trialStartsAt->toDateString(),
+                    'ends_at' => $trialStartsAt->copy()->addDays(29)->toDateString(),
+                    'status' => 'active',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
             ProvisioningLog::create([
                 'school_id' => $tenant->id,
                 'action' => 'create',
@@ -177,6 +199,9 @@ class SchoolCreateCommand extends Command
 
             if ($tenant) {
                 try {
+                    DB::connection('central_sqlite')->table('subscriptions')
+                        ->where('school_id', $tenant->id)
+                        ->delete();
                     $tenant->domains()->delete();
                     $tenant->delete();
                 } catch (Throwable) {
