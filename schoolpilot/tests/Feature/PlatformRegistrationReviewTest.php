@@ -103,12 +103,13 @@ class PlatformRegistrationReviewTest extends TestCase
 
         Artisan::shouldReceive('call')
             ->once()
-            ->with('school:create', [
-                'name' => 'Example Academy',
-                'slug' => 'example-academy',
-                'email' => 'owner@example.test',
-                '--generated-password' => \Mockery::type('string'),
-            ])
+            ->with('school:create', \Mockery::on(function (array $arguments): bool {
+                return ($arguments['name'] ?? null) === 'Example Academy'
+                    && ($arguments['slug'] ?? null) === 'example-academy'
+                    && ($arguments['email'] ?? null) === 'owner@example.test'
+                    && is_string($arguments['--generated-password'] ?? null)
+                    && strlen($arguments['--generated-password']) === 24;
+            }))
             ->andReturn(1);
 
         $this->actingAs($admin, 'platform')
