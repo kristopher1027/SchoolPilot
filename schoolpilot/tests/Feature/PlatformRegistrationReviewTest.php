@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Platform\PlatformAdmin;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -43,6 +44,8 @@ class PlatformRegistrationReviewTest extends TestCase
             $table->timestamp('reviewed_at')->nullable();
             $table->unsignedBigInteger('reviewed_by')->nullable();
             $table->text('review_notes')->nullable();
+            $table->string('tenant_id')->nullable();
+            $table->timestamp('provisioned_at')->nullable();
             $table->timestamps();
         });
     }
@@ -98,11 +101,22 @@ class PlatformRegistrationReviewTest extends TestCase
         $admin = $this->createPlatformAdmin();
         $registrationId = $this->createRegistration();
 
+        Artisan::shouldReceive('call')
+            ->once()
+            ->with('school:create', [
+                'name' => 'Example Academy',
+                'slug' => 'example-academy',
+                'email' => 'owner@example.test',
+                '--generated-password' => \Mockery::type('string'),
+            ])
+            ->andReturn(1);
+
         $this->actingAs($admin, 'platform')
             ->post('/platform/registrations/' . $registrationId . '/approve', [
                 'review_notes' => 'Application details reviewed.',
             ])
-            ->assertRedirect('/platform/registrations');
+            ->assertRedirect('/platform/registrations?status=approved')
+            ->assertSessionHas('status', 'Registration is approved, but provisioning failed. Review the provisioning logs and retry.');
 
         $this->assertDatabaseHas('school_registration_requests', [
             'id' => $registrationId,

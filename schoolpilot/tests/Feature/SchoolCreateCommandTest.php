@@ -189,10 +189,8 @@ class SchoolCreateCommandTest extends TestCase
                 'name' => 'Integration School',
                 'slug' => 'integration-school',
                 'email' => 'admin@integration-school.test',
-            ])
-                ->expectsQuestion('Set a temporary password for the school administrator (minimum 12 characters)', 'Secure-Test-Password-2026')
-                ->expectsQuestion('Confirm administrator password', 'Secure-Test-Password-2026')
-                ->assertExitCode(0);
+                '--generated-password' => 'Secure-Test-Password-2026',
+            ])->assertExitCode(0);
 
             $tenant = Tenant::query()->where('data->slug', 'integration-school')->first();
 

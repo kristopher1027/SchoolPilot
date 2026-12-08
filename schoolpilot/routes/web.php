@@ -57,6 +57,7 @@ Route::prefix('platform')->name('platform.')->group(function () {
         Route::get('/registrations', [RegistrationReviewController::class, 'index'])->name('registrations.index');
         Route::post('/registrations/{registration}/approve', [RegistrationReviewController::class, 'approve'])->name('registrations.approve');
         Route::post('/registrations/{registration}/reject', [RegistrationReviewController::class, 'reject'])->name('registrations.reject');
+        Route::post('/registrations/{registration}/provision', [RegistrationReviewController::class, 'provision'])->name('registrations.provision');
     });
 });
 
