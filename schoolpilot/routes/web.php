@@ -216,7 +216,7 @@ Route::prefix('school/{school}')->group(function () {
             return redirect('/school/' . request()->route('school') . '/dashboard');
         });
 
-        Route::middleware(['auth:school', EnsureActiveUser::class])->group(function () {
+        Route::middleware(['auth:school', EnsureActiveUser::class, \\App\\Http\\Middleware\\EnsureActiveSubscription::class])->group(function () {
             Route::middleware(RoleMiddleware::class . ':school_admin')->group(function () {
                 Route::get('/settings', [SchoolSettingsController::class, 'edit']);
                 Route::put('/settings', [SchoolSettingsController::class, 'update']);
