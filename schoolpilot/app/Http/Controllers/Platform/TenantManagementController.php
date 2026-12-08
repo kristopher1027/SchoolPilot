@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Models\Platform\ProvisioningLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,22 @@ class TenantManagementController extends Controller
             ];
         });
 
-        return view('platform.tenants.index', compact('tenants'));
+        $auditLogs = DB::connection('central_sqlite')
+            ->table('provisioning_logs')
+            ->leftJoin('platform_admins', 'platform_admins.id', '=', 'provisioning_logs.performed_by')
+            ->whereIn('provisioning_logs.action', ['suspend', 'activate'])
+            ->orderByDesc('provisioning_logs.created_at')
+            ->limit(15)
+            ->get([
+                'provisioning_logs.school_id',
+                'provisioning_logs.action',
+                'provisioning_logs.status',
+                'provisioning_logs.notes',
+                'provisioning_logs.created_at',
+                'platform_admins.name as performed_by_name',
+            ]);
+
+        return view('platform.tenants.index', compact('tenants', 'auditLogs'));
     }
 
     public function suspend(string $tenant): RedirectResponse
@@ -74,6 +90,16 @@ class TenantManagementController extends Controller
                     'data' => json_encode($metadata, JSON_THROW_ON_ERROR),
                     'updated_at' => now(),
                 ]);
+
+            ProvisioningLog::query()->create([
+                'school_id' => $tenantId,
+                'performed_by' => Auth::guard('platform')->id(),
+                'action' => $newStatus === 'suspended' ? 'suspend' : 'activate',
+                'status' => 'success',
+                'notes' => $newStatus === 'suspended'
+                    ? 'School tenant access suspended by a platform developer.'
+                    : 'School tenant access reactivated by a platform developer.',
+            ]);
         });
     }
 
