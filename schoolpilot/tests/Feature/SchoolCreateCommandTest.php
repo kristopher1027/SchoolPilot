@@ -97,6 +97,17 @@ class SchoolCreateCommandTest extends TestCase
                 $table->timestamps();
             });
 
+            Schema::connection('central_sqlite')->create('subscriptions', function ($table): void {
+                $table->id();
+                $table->string('school_id');
+                $table->string('plan');
+                $table->decimal('amount', 12, 2);
+                $table->date('starts_at');
+                $table->date('ends_at');
+                $table->string('status')->default('active');
+                $table->timestamps();
+            });
+
             $this->artisan('school:create', [
                 'name' => 'First Isolation School',
                 'slug' => 'isolation-first-school',
@@ -121,6 +132,20 @@ class SchoolCreateCommandTest extends TestCase
             $this->assertNotNull($firstTenant);
             $this->assertNotNull($secondTenant);
             $this->assertNotSame($firstTenant->db_name, $secondTenant->db_name);
+
+            $this->assertDatabaseHas('subscriptions', [
+                'school_id' => $firstTenant->id,
+                'plan' => 'Free Trial',
+                'amount' => 0,
+                'status' => 'active',
+                'starts_at' => now()->toDateString(),
+                'ends_at' => now()->addDays(29)->toDateString(),
+            ], 'central_sqlite');
+            $this->assertDatabaseHas('subscriptions', [
+                'school_id' => $secondTenant->id,
+                'plan' => 'Free Trial',
+                'status' => 'active',
+            ], 'central_sqlite');
             $this->assertFileExists($firstTenantDatabase);
             $this->assertFileExists($secondTenantDatabase);
 
@@ -185,6 +210,17 @@ class SchoolCreateCommandTest extends TestCase
                 $table->timestamps();
             });
 
+            Schema::connection('central_sqlite')->create('subscriptions', function ($table): void {
+                $table->id();
+                $table->string('school_id');
+                $table->string('plan');
+                $table->decimal('amount', 12, 2);
+                $table->date('starts_at');
+                $table->date('ends_at');
+                $table->string('status')->default('active');
+                $table->timestamps();
+            });
+
             $this->artisan('school:create', [
                 'name' => 'Integration School',
                 'slug' => 'integration-school',
@@ -197,6 +233,14 @@ class SchoolCreateCommandTest extends TestCase
             $this->assertNotNull($tenant);
             $this->assertSame('integration-school.sqlite', $tenant->db_name);
             $this->assertFileExists($tenantDatabase);
+            $this->assertDatabaseHas('subscriptions', [
+                'school_id' => $tenant->id,
+                'plan' => 'Free Trial',
+                'amount' => 0,
+                'status' => 'active',
+                'starts_at' => now()->toDateString(),
+                'ends_at' => now()->addDays(29)->toDateString(),
+            ], 'central_sqlite');
 
             config(['database.connections.tenant_sqlite.database' => $tenantDatabase]);
             DB::purge('tenant_sqlite');
