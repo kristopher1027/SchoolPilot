@@ -98,11 +98,22 @@ class PlatformRegistrationReviewTest extends TestCase
         $admin = $this->createPlatformAdmin();
         $registrationId = $this->createRegistration();
 
+        Artisan::shouldReceive('call')
+            ->once()
+            ->with('school:create', [
+                'name' => 'Example Academy',
+                'slug' => 'example-academy',
+                'email' => 'owner@example.test',
+                '--generated-password' => \\Mockery::type('string'),
+            ])
+            ->andReturn(1);
+
         $this->actingAs($admin, 'platform')
             ->post('/platform/registrations/' . $registrationId . '/approve', [
                 'review_notes' => 'Application details reviewed.',
             ])
-            ->assertRedirect('/platform/registrations');
+            ->assertRedirect('/platform/registrations?status=approved')
+            ->assertSessionHas('status', 'Registration is approved, but provisioning failed. Review the provisioning logs and retry.');
 
         $this->assertDatabaseHas('school_registration_requests', [
             'id' => $registrationId,
