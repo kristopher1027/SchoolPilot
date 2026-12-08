@@ -29,6 +29,16 @@ class PlatformTenantLifecycleTest extends TestCase
             $table->rememberToken();
             $table->timestamps();
         });
+
+        Schema::connection('central_sqlite')->create('provisioning_logs', function ($table): void {
+            $table->id();
+            $table->string('school_id')->nullable();
+            $table->unsignedBigInteger('performed_by')->nullable();
+            $table->string('action');
+            $table->string('status')->default('success');
+            $table->text('notes')->nullable();
+            $table->timestamps();
+        });
     }
 
     private function createAdmin(string $role = 'developer'): PlatformAdmin
@@ -86,6 +96,16 @@ class PlatformTenantLifecycleTest extends TestCase
 
         $this->assertSame('active', $metadata['status']);
         $this->assertNull($metadata['suspended_at']);
+
+        $logs = DB::connection('central_sqlite')->table('provisioning_logs')
+            ->where('school_id', $tenantId)
+            ->orderBy('id')
+            ->get();
+
+        $this->assertCount(2, $logs);
+        $this->assertSame(['suspend', 'activate'], $logs->pluck('action')->all());
+        $this->assertSame([(string) $admin->id, (string) $admin->id], $logs->pluck('performed_by')->map(fn ($id) => (string) $id)->all());
+        $this->assertSame(['success', 'success'], $logs->pluck('status')->all());
     }
 
     public function test_support_admin_can_view_tenants_but_cannot_change_tenant_status(): void
