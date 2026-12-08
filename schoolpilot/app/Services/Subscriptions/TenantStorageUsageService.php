@@ -97,13 +97,13 @@ class TenantStorageUsageService
         }
     }
 
-    public function assertCanStoreFile(string $slug, int $fileBytes): void
+    public function assertCanStoreFile(string $slug, int $fileBytes, int $replacingBytes = 0): void
     {
         $usage = $this->forSchool($slug);
 
         if (
             $usage['file_quota_bytes'] !== null &&
-            $usage['file_bytes'] + $fileBytes > $usage['file_quota_bytes']
+            max(0, $usage['file_bytes'] - $replacingBytes) + $fileBytes > $usage['file_quota_bytes']
         ) {
             throw ValidationException::withMessages([
                 'logo' => 'This school has insufficient file storage remaining for this upload. Contact the platform administrator to upgrade the plan.',
