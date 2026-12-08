@@ -13,13 +13,15 @@ return new class extends Migration
         Schema::connection($this->connection)->table('school_registration_requests', function (Blueprint $table) {
             $table->foreignId('reviewed_by')->nullable()->index();
             $table->text('review_notes')->nullable();
+            $table->string('tenant_id')->nullable()->index();
+            $table->timestamp('provisioned_at')->nullable();
         });
     }
 
     public function down(): void
     {
         Schema::connection($this->connection)->table('school_registration_requests', function (Blueprint $table) {
-            $table->dropColumn(['reviewed_by', 'review_notes']);
+            $table->dropColumn(['reviewed_by', 'review_notes', 'tenant_id', 'provisioned_at']);
         });
     }
 };
