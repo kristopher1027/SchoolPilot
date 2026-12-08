@@ -23,7 +23,7 @@
         <p>This school account does not currently have an active subscription.</p>
     @endif
     @if ($subscriptionStatus === 'trial expired')
-        <p>Your 30-day free trial has ended. Choose a SchoolPilot subscription to continue using the school workspace. Your school data is محفوظ and will remain available when access is restored.</p>
+        <p>Your 30-day free trial has ended. Choose a SchoolPilot subscription to continue using the school workspace. Your school data is preserved and will remain available when access is restored.</p>
     @else
         <p>Access to the school workspace is paused. Please contact your school administrator or SchoolPilot support to renew or reactivate the subscription.</p>
     @endif
