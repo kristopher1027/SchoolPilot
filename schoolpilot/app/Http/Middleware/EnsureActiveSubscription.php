@@ -40,23 +40,31 @@ class EnsureActiveSubscription
             return $next($request);
         }
 
-        $subscription = $central->table('subscriptions')
-            ->where('school_id', $tenant->id)
+        $today = now()->toDateString();
+        $subscriptions = $central->table('subscriptions')
+            ->where('school_id', $tenant->id);
+
+        // Prefer a subscription that is effective today. A future-dated paid
+        // renewal must not interrupt a trial or currently paid period.
+        $subscription = (clone $subscriptions)
+            ->where('status', 'active')
+            ->where('starts_at', '<=', $today)
+            ->where('ends_at', '>=', $today)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->first();
 
-        // Tenants that predate subscription management are grandfathered in.
-        if (! $subscription) {
+        if ($subscription) {
             return $next($request);
         }
 
-        $today = now()->toDateString();
-        $isCurrent = $subscription->status === 'active'
-            && $subscription->starts_at <= $today
-            && $subscription->ends_at >= $today;
+        // Tenants that predate subscription management are grandfathered in.
+        $subscription = $subscriptions
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
 
-        if ($isCurrent) {
+        if (! $subscription) {
             return $next($request);
         }
 
