@@ -199,6 +199,9 @@ class SchoolCreateCommand extends Command
 
             if ($tenant) {
                 try {
+                    DB::connection('central_sqlite')->table('subscriptions')
+                        ->where('school_id', $tenant->id)
+                        ->delete();
                     $tenant->domains()->delete();
                     $tenant->delete();
                 } catch (Throwable) {
