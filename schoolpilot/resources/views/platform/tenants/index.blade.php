@@ -12,7 +12,7 @@
 <header class="top"><div class="wrap nav"><div class="brand">SchoolPilot · Platform Admin</div><form method="POST" action="{{ route('platform.logout') }}">@csrf<button class="logout" type="submit">Sign out</button></form></div></header>
 <main class="wrap content">
     <div class="heading"><div><h1>School tenants</h1><p>View provisioned schools and manage their platform access.</p></div><div class="muted">Signed in as {{ auth('platform')->user()->name }}</div></div>
-    <nav class="links"><a href="{{ route('platform.registrations.index') }}">Registration requests</a></nav>
+    <nav class="links"><a href="{{ route('platform.registrations.index') }}">Registration requests</a><a href="{{ route('platform.subscriptions.index') }}">Manage subscriptions</a></nav>
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
     <section style="margin-top:28px">
         <h2>Recent tenant activity</h2>
