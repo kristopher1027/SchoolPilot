@@ -38,9 +38,16 @@ class SchoolSettingsController extends Controller
         $newLogoPath = null;
 
         if ($request->hasFile('logo')) {
+            $replacedLogoBytes = is_string($oldLogoPath)
+                && str_starts_with($oldLogoPath, 'schools/' . $schoolSlug . '/')
+                && Storage::disk('public')->exists($oldLogoPath)
+                    ? (int) Storage::disk('public')->size($oldLogoPath)
+                    : 0;
+
             app(TenantStorageUsageService::class)->assertCanStoreFile(
                 $schoolSlug,
                 (int) $request->file('logo')->getSize(),
+                $replacedLogoBytes,
             );
 
             $newLogoPath = $request->file('logo')->storePubliclyAs(
