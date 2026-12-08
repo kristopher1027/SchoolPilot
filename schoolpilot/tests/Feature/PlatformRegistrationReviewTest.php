@@ -44,6 +44,8 @@ class PlatformRegistrationReviewTest extends TestCase
             $table->timestamp('reviewed_at')->nullable();
             $table->unsignedBigInteger('reviewed_by')->nullable();
             $table->text('review_notes')->nullable();
+            $table->string('tenant_id')->nullable();
+            $table->timestamp('provisioned_at')->nullable();
             $table->timestamps();
         });
     }
