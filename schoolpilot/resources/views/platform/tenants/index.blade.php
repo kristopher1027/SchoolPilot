@@ -14,6 +14,30 @@
     <div class="heading"><div><h1>School tenants</h1><p>View provisioned schools and manage their platform access.</p></div><div class="muted">Signed in as {{ auth('platform')->user()->name }}</div></div>
     <nav class="links"><a href="{{ route('platform.registrations.index') }}">Registration requests</a></nav>
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
+    <section style="margin-top:28px">
+        <h2>Recent tenant activity</h2>
+        <p>Latest school suspension and reactivation events.</p>
+        <div class="table-wrap">
+            @if($auditLogs->isNotEmpty())
+                <table>
+                    <thead><tr><th>When</th><th>School ID</th><th>Action</th><th>Performed by</th><th>Result</th></tr></thead>
+                    <tbody>
+                    @foreach($auditLogs as $log)
+                        <tr>
+                            <td>{{ \Illuminate\Support\Carbon::parse($log->created_at)->format('d M Y, H:i') }}</td>
+                            <td>{{ $log->school_id }}</td>
+                            <td>{{ ucfirst($log->action) }}</td>
+                            <td>{{ $log->performed_by_name ?? 'Unknown administrator' }}</td>
+                            <td>{{ ucfirst($log->status) }}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            @else
+                <div class="empty">No tenant lifecycle activity has been recorded yet.</div>
+            @endif
+        </div>
+    </section>
     <div class="table-wrap">
         @if($tenants->count())
         <table>
