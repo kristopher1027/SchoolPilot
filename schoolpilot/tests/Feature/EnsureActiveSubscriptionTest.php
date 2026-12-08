@@ -138,7 +138,9 @@ class EnsureActiveSubscriptionTest extends TestCase
 
         $this->get('/_subscription-check/alpha')
             ->assertStatus(402)
-            ->assertSee('School subscription needs attention');
+            ->assertSee('School subscription needs attention')
+            ->assertSee('trial expired')
+            ->assertSee('30-day free trial has ended');
     }
 
     public function test_expired_subscription_pauses_workspace_access(): void
