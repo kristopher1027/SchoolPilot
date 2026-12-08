@@ -30,6 +30,7 @@ use App\Http\Controllers\Tenant\ParentPortalController;
 use App\Http\Controllers\Tenant\SchoolWebsiteController;
 use App\Http\Controllers\Tenant\SchoolSettingsController;
 use App\Http\Middleware\EnsureActiveUser;
+use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\RoleMiddleware;
 use App\Models\Tenant\AcademicSession;
 use App\Models\Tenant\SchoolClass;
@@ -216,7 +217,7 @@ Route::prefix('school/{school}')->group(function () {
             return redirect('/school/' . request()->route('school') . '/dashboard');
         });
 
-        Route::middleware(['auth:school', EnsureActiveUser::class, \\App\\Http\\Middleware\\EnsureActiveSubscription::class])->group(function () {
+        Route::middleware(['auth:school', EnsureActiveUser::class, EnsureActiveSubscription::class])->group(function () {
             Route::middleware(RoleMiddleware::class . ':school_admin')->group(function () {
                 Route::get('/settings', [SchoolSettingsController::class, 'edit']);
                 Route::put('/settings', [SchoolSettingsController::class, 'update']);
