@@ -48,7 +48,7 @@ class SchoolCreateCommand extends Command
             return self::FAILURE;
         }
 
-        if ($this->option('demo')) {
+        if ($this->option('generated-password') !== null && $this->option('generated-password') !== false && $this->option('generated-password') !== '') {\n            $password = (string) $this->option('generated-password');\n            if (strlen($password) < 12) {\n                $this->components->error('Generated administrator password must be at least 12 characters.');\n                return self::FAILURE;\n            }\n        } elseif ($this->option('demo')) {
             $password = (string) env('SCHOOLPILOT_DEMO_ADMIN_PASSWORD', '');
             if (strlen($password) < 12) {
                 $this->components->error('SCHOOLPILOT_DEMO_ADMIN_PASSWORD must contain at least 12 characters.');
