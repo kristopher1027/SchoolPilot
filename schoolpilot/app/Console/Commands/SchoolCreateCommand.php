@@ -18,7 +18,7 @@ class SchoolCreateCommand extends Command
         {name : School display name}
         {slug : Unique lowercase URL slug}
         {email : Email address for the first school administrator}
-        {--demo : Use the protected Render demo password from the environment}';
+        {--demo : Use the protected Render demo password from the environment}\n        {--generated-password= : Internal generated password for approved platform provisioning}';
 
     protected $description = 'Safely provision an isolated SQLite database for a school';
 
