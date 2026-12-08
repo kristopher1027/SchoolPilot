@@ -89,6 +89,40 @@ class EnsureActiveSubscriptionTest extends TestCase
         $this->get('/_subscription-check/alpha')->assertOk()->assertSee('workspace');
     }
 
+    public function test_active_free_trial_allows_workspace_access_through_its_last_day(): void
+    {
+        DB::connection('central_sqlite')->table('subscriptions')->insert([
+            'school_id' => 'alpha-id',
+            'plan' => 'Free Trial',
+            'amount' => 0,
+            'starts_at' => now()->subDays(29)->toDateString(),
+            'ends_at' => now()->toDateString(),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->get('/_subscription-check/alpha')->assertOk()->assertSee('workspace');
+    }
+
+    public function test_expired_free_trial_pauses_workspace_access(): void
+    {
+        DB::connection('central_sqlite')->table('subscriptions')->insert([
+            'school_id' => 'alpha-id',
+            'plan' => 'Free Trial',
+            'amount' => 0,
+            'starts_at' => now()->subDays(31)->toDateString(),
+            'ends_at' => now()->subDay()->toDateString(),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->get('/_subscription-check/alpha')
+            ->assertStatus(402)
+            ->assertSee('School subscription needs attention');
+    }
+
     public function test_expired_subscription_pauses_workspace_access(): void
     {
         $this->createSubscription('active', now()->subMonth()->toDateString(), now()->subDay()->toDateString());
