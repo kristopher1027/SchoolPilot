@@ -18,7 +18,8 @@ class SchoolCreateCommand extends Command
         {name : School display name}
         {slug : Unique lowercase URL slug}
         {email : Email address for the first school administrator}
-        {--demo : Use the protected Render demo password from the environment}\n        {--generated-password= : Internal generated password for approved platform provisioning}';
+        {--demo : Use the protected Render demo password from the environment}
+        {--generated-password= : Internal generated password for approved platform provisioning}';
 
     protected $description = 'Safely provision an isolated SQLite database for a school';
 
@@ -48,7 +49,13 @@ class SchoolCreateCommand extends Command
             return self::FAILURE;
         }
 
-        if ($this->option('generated-password') !== null && $this->option('generated-password') !== false && $this->option('generated-password') !== '') {\n            $password = (string) $this->option('generated-password');\n            if (strlen($password) < 12) {\n                $this->components->error('Generated administrator password must be at least 12 characters.');\n                return self::FAILURE;\n            }\n        } elseif ($this->option('demo')) {
+        if ($this->option('generated-password') !== null && $this->option('generated-password') !== false && $this->option('generated-password') !== '') {
+            $password = (string) $this->option('generated-password');
+            if (strlen($password) < 12) {
+                $this->components->error('Generated administrator password must be at least 12 characters.');
+                return self::FAILURE;
+            }
+        } elseif ($this->option('demo')) {
             $password = (string) env('SCHOOLPILOT_DEMO_ADMIN_PASSWORD', '');
             if (strlen($password) < 12) {
                 $this->components->error('SCHOOLPILOT_DEMO_ADMIN_PASSWORD must contain at least 12 characters.');
