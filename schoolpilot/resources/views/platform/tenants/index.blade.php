@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>School Tenants | SchoolPilot</title>
+    <style>
+        *{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#172b43;font-family:Inter,system-ui,sans-serif}.top{background:#10243d;color:white}.wrap{width:min(1180px,calc(100% - 32px));margin:auto}.nav{min-height:68px;display:flex;justify-content:space-between;align-items:center;gap:16px}.brand{font-weight:850}.nav form{margin:0}button,.btn{border:0;border-radius:8px;padding:10px 14px;font:inherit;font-weight:750;cursor:pointer;text-decoration:none}.logout{background:#ffffff20;color:white}.content{padding:36px 0}.heading{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}h1{margin:0 0 8px;font-size:2rem}p{color:#65758a}.links{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}.links a{padding:9px 13px;border-radius:8px;background:#e8eef4;text-decoration:none;color:#29445e;font-weight:700}.notice{padding:13px 15px;border-radius:9px;background:#e3f5ed;color:#087253;margin:16px 0}.table-wrap{overflow-x:auto;background:white;border:1px solid #e1e8ef;border-radius:14px}table{width:100%;border-collapse:collapse;min-width:700px}th,td{padding:14px 13px;text-align:left;border-bottom:1px solid #edf1f5;vertical-align:middle}th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:#64748b;background:#f9fbfc}td{font-size:.9rem}.muted{color:#64748b;font-size:.82rem}.status{display:inline-block;padding:4px 8px;border-radius:20px;background:#eef2f6;font-size:.78rem;font-weight:800}.active{background:#e3f5ed;color:#087253}.suspended{background:#fdeaea;color:#a83232}.actions form{display:inline-block;margin:3px}.suspend{background:#a83232;color:white}.reactivate{background:#087f62;color:white}.readonly{color:#64748b;font-size:.82rem}.empty{padding:35px;text-align:center;color:#64748b}.pagination{padding:16px}.pagination nav{display:flex;justify-content:space-between}.pagination a{color:#1768a8}@media(max-width:600px){.content{padding-top:24px}h1{font-size:1.6rem}}
+    </style>
+</head>
+<body>
+<header class="top"><div class="wrap nav"><div class="brand">SchoolPilot · Platform Admin</div><form method="POST" action="{{ route('platform.logout') }}">@csrf<button class="logout" type="submit">Sign out</button></form></div></header>
+<main class="wrap content">
+    <div class="heading"><div><h1>School tenants</h1><p>View provisioned schools and manage their platform access.</p></div><div class="muted">Signed in as {{ auth('platform')->user()->name }}</div></div>
+    <nav class="links"><a href="{{ route('platform.registrations.index') }}">Registration requests</a></nav>
+    @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
+    <div class="table-wrap">
+        @if($tenants->count())
+        <table>
+            <thead><tr><th>School</th><th>Portal</th><th>Status</th><th>Lifecycle</th><th>Action</th></tr></thead>
+            <tbody>
+            @foreach($tenants as $tenant)
+                <tr>
+                    <td><strong>{{ $tenant->name }}</strong><div class="muted">Tenant ID: {{ $tenant->id }}</div></td>
+                    <td>/school/{{ $tenant->slug }}</td>
+                    <td><span class="status {{ $tenant->status }}">{{ ucfirst($tenant->status) }}</span></td>
+                    <td class="muted">{{ $tenant->suspended_at ? \Illuminate\Support\Carbon::parse($tenant->suspended_at)->format('d M Y, H:i') : '—' }}</td>
+                    <td>
+                        @if(auth('platform')->user()->role === 'developer' && $tenant->status === 'active')
+                            <form class="actions" method="POST" action="{{ route('platform.tenants.suspend', $tenant->id) }}" onsubmit="return confirm('Suspend this school? Its users will lose portal access until it is reactivated.');">@csrf<button class="suspend" type="submit">Suspend school</button></form>
+                        @elseif(auth('platform')->user()->role === 'developer' && $tenant->status === 'suspended')
+                            <form class="actions" method="POST" action="{{ route('platform.tenants.reactivate', $tenant->id) }}">@csrf<button class="reactivate" type="submit">Reactivate school</button></form>
+                        @else
+                            <span class="readonly">Read-only access</span>
+                        @endif
+                    </td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        <div class="pagination">{{ $tenants->links() }}</div>
+        @else
+            <div class="empty">No school tenants have been provisioned yet.</div>
+        @endif
+    </div>
+</main>
+</body>
+</html>
