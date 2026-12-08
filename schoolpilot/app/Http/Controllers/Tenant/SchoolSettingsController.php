@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use App\Services\Subscriptions\TenantStorageUsageService;
 
 class SchoolSettingsController extends Controller
 {
@@ -14,7 +15,9 @@ class SchoolSettingsController extends Controller
         $settings = DB::connection('tenant_sqlite')->table('settings')->pluck('value', 'key');
         $logoUrl = $settings->get('logo_path') ? Storage::disk('public')->url($settings->get('logo_path')) : null;
 
-        return view('tenant.settings.edit', compact('settings', 'logoUrl'));
+        $usage = app(TenantStorageUsageService::class)->forSchool((string) request()->route('school'));
+
+        return view('tenant.settings.edit', compact('settings', 'logoUrl', 'usage'));
     }
 
     public function update(Request $request)
@@ -35,6 +38,11 @@ class SchoolSettingsController extends Controller
         $newLogoPath = null;
 
         if ($request->hasFile('logo')) {
+            app(TenantStorageUsageService::class)->assertCanStoreFile(
+                $schoolSlug,
+                (int) $request->file('logo')->getSize(),
+            );
+
             $newLogoPath = $request->file('logo')->storePubliclyAs(
                 'schools/' . $schoolSlug,
                 'logo.' . $request->file('logo')->extension(),
