@@ -14,12 +14,19 @@
 <main>
     <h1>School subscription needs attention</h1>
     <p class="status">{{ str_replace('_', ' ', $subscriptionStatus) }}</p>
+    @if (!empty($subscriptionPlan))
+        <p>Plan: <strong>{{ $subscriptionPlan }}</strong></p>
+    @endif
     @if ($subscriptionEndsAt)
         <p>The subscription on this school account ended or is scheduled outside its active period (end date: {{ $subscriptionEndsAt }}).</p>
     @else
         <p>This school account does not currently have an active subscription.</p>
     @endif
-    <p>Access to the school workspace is paused. Please contact your school administrator or SchoolPilot support to renew or reactivate the subscription.</p>
+    @if ($subscriptionStatus === 'trial expired')
+        <p>Your 30-day free trial has ended. Choose a SchoolPilot subscription to continue using the school workspace. Your school data is محفوظ and will remain available when access is restored.</p>
+    @else
+        <p>Access to the school workspace is paused. Please contact your school administrator or SchoolPilot support to renew or reactivate the subscription.</p>
+    @endif
 </main>
 </body>
 </html>
