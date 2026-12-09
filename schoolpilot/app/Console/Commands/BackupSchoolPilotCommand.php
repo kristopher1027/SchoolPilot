@@ -1,8 +1,8 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use Illuminate\\Console\\Command;
+use Illuminate\Console\Command;
 use PDO;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -19,24 +19,19 @@ class BackupSchoolPilotCommand extends Command
     {
         if (! class_exists(ZipArchive::class)) {
             $this->error('The PHP ZIP extension is required to create backups.');
-
             return self::FAILURE;
         }
 
         $destination = (string) $this->option('destination');
-
         if ($destination === '' || ! str_starts_with($destination, DIRECTORY_SEPARATOR)) {
             $this->error('Provide an absolute --destination path outside the application data directories.');
-
             return self::FAILURE;
         }
 
         $destination = rtrim($destination, DIRECTORY_SEPARATOR);
         $parent = dirname($destination);
-
         if (! is_dir($parent) || ! is_writable($parent) || file_exists($destination)) {
             $this->error('The destination directory must exist and be writable, and the archive must not already exist.');
-
             return self::FAILURE;
         }
 
@@ -50,14 +45,12 @@ class BackupSchoolPilotCommand extends Command
             if ($realParent !== false && $realSource !== false
                 && ($realParent === $realSource || str_starts_with($realParent.DIRECTORY_SEPARATOR, rtrim($realSource, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR))) {
                 $this->error('The backup destination must be outside the central database, tenant database, and public upload directories.');
-
                 return self::FAILURE;
             }
         }
 
         if (! is_file($central)) {
             $this->error('The configured central SQLite database does not exist.');
-
             return self::FAILURE;
         }
 
@@ -80,8 +73,7 @@ class BackupSchoolPilotCommand extends Command
                         continue;
                     }
 
-                    $name = basename($tenantDatabase);
-                    $snapshot = $databaseDirectory.DIRECTORY_SEPARATOR.$name;
+                    $snapshot = $databaseDirectory.DIRECTORY_SEPARATOR.basename($tenantDatabase);
                     $this->snapshotDatabase($tenantDatabase, $snapshot);
                     $files[] = $snapshot;
                 }
@@ -89,11 +81,9 @@ class BackupSchoolPilotCommand extends Command
 
             $publicFiles = $this->snapshotPublicFiles($publicDirectory, $publicSnapshotDirectory);
             $manifestFiles = [];
-
             foreach ($files as $file) {
                 $manifestFiles['databases/'.basename($file)] = hash_file('sha256', $file);
             }
-
             foreach ($publicFiles as $relativePath => $snapshotPath) {
                 $manifestFiles['public/'.$relativePath] = hash_file('sha256', $snapshotPath);
             }
@@ -111,29 +101,34 @@ class BackupSchoolPilotCommand extends Command
             }
 
             foreach ($files as $file) {
-                $archive->addFile($file, 'databases/'.basename($file));
+                if (! $archive->addFile($file, 'databases/'.basename($file))) {
+                    throw new RuntimeException('Unable to add database snapshot '.basename($file).' to the archive.');
+                }
             }
-
             foreach ($publicFiles as $relativePath => $snapshotPath) {
-                $archive->addFile($snapshotPath, 'public/'.$relativePath);
+                if (! $archive->addFile($snapshotPath, 'public/'.$relativePath)) {
+                    throw new RuntimeException('Unable to add public upload '.$relativePath.' to the archive.');
+                }
             }
 
-            $archive->addFromString('manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            if (! $archive->addFromString('manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))) {
+                throw new RuntimeException('Unable to add the backup manifest.');
+            }
             if (! $archive->close()) {
                 throw new RuntimeException('Unable to finalize the backup archive.');
             }
 
             $this->info('Backup created: '.$destination);
             $this->info('Databases: '.count($files).'; upload files: '.count($publicFiles));
-
             return self::SUCCESS;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
+            if (isset($archive) && $archive instanceof ZipArchive) {
+                @$archive->close();
+            }
             if (is_file($destination)) {
                 @unlink($destination);
             }
-
             $this->error('Backup failed: '.$exception->getMessage());
-
             return self::FAILURE;
         } finally {
             if (is_dir($workDirectory)) {
@@ -141,19 +136,16 @@ class BackupSchoolPilotCommand extends Command
                     new RecursiveDirectoryIterator($workDirectory, RecursiveDirectoryIterator::SKIP_DOTS),
                     RecursiveIteratorIterator::CHILD_FIRST
                 );
-
                 foreach ($iterator as $item) {
                     $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
                 }
-
                 @rmdir($workDirectory);
             }
         }
     }
 
     /**
-     * Copy public files into the private work directory so the bytes hashed
-     * into the manifest are exactly the bytes later added to the ZIP archive.
+     * Stage public files so manifest hashes describe the exact bytes added to the ZIP.
      *
      * @return array<string, string> Relative archive path => staged file path
      */
@@ -162,7 +154,6 @@ class BackupSchoolPilotCommand extends Command
         if (! is_dir($sourceDirectory)) {
             return [];
         }
-
         if (! mkdir($snapshotDirectory, 0700, true) && ! is_dir($snapshotDirectory)) {
             throw new RuntimeException('Unable to create the temporary public-files snapshot directory.');
         }
@@ -185,7 +176,6 @@ class BackupSchoolPilotCommand extends Command
             if (! is_dir($snapshotParent) && ! mkdir($snapshotParent, 0700, true) && ! is_dir($snapshotParent)) {
                 throw new RuntimeException('Unable to stage public upload directory '.$relativePath);
             }
-
             if (! copy($item->getPathname(), $snapshotPath)) {
                 throw new RuntimeException('Unable to stage public upload '.$relativePath);
             }
