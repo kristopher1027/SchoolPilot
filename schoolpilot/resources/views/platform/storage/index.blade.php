@@ -23,7 +23,7 @@
         <div class="card"><div class="label">Registered schools</div><div class="value">{{ number_format($totals['schools']) }}</div><div class="muted">{{ number_format($totals['active_schools']) }} active · {{ number_format($totals['suspended_schools']) }} suspended</div></div>
         <div class="card"><div class="label">Database footprint</div><div class="value">{{ number_format($totals['database_bytes'] / 1073741824, 3) }} GB</div><div class="muted">Plan allowances: {{ number_format($totals['database_quota_bytes'] / 1073741824, 3) }} GB</div></div>
         <div class="card"><div class="label">School file footprint</div><div class="value">{{ number_format($totals['file_bytes'] / 1073741824, 3) }} GB</div><div class="muted">Plan allowances: {{ number_format($totals['file_quota_bytes'] / 1073741824, 3) }} GB</div></div>
-        <div class="card"><div class="label">Active subscriptions</div><div class="value">{{ number_format($totals['active_subscriptions']) }}</div><div class="muted">Effective on today's date</div></div>
+        <div class="card"><div class="label">Active subscriptions</div><div class="value">{{ number_format($totals['active_subscriptions']) }}</div><div class="muted">Effective on today's date</div><div class="muted">{{ number_format($totals['schools_with_custom_or_unconfigured_quotas']) }} schools have custom or unconfigured quotas</div></div>
     </section>
     <section>
         <h2>Per-school storage usage</h2>
