@@ -13,7 +13,7 @@
 <main class="wrap content">
     <h1>Subscription plans</h1>
     <p>Manage annual NGN prices, student capacity, database allowances and uploaded-file allowances. These settings define the catalogue; enforcement is introduced separately.</p>
-    <nav class="links"><a href="{{ route('platform.subscriptions.index') }}">School subscriptions</a><a href="{{ route('platform.tenants.index') }}">School tenants</a></nav>
+    <nav class="links"><a href="{{ route('platform.subscriptions.index') }}">School subscriptions</a><a href="{{ route('platform.tenants.index') }}">School tenants</a><a href="{{ route('platform.storage.index') }}">Storage monitoring</a></nav>
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
 
     @if(auth('platform')->user()->role === 'developer')
