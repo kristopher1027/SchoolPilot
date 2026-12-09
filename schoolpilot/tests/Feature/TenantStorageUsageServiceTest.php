@@ -141,7 +141,7 @@ class TenantStorageUsageServiceTest extends TestCase
         $this->assertSame(2, $usage['student_limit']);
         $this->assertGreaterThan(0, $usage['database_bytes']);
         $this->assertSame(128, $usage['file_bytes']);
-        $this->assertSame(1, $usage['file_quota_bytes'] / 1048576);
+        $this->assertSame(1048576, $usage['file_quota_bytes']);
     }
 
     public function test_student_limit_blocks_enrollment_only_after_plan_capacity_is_reached(): void
