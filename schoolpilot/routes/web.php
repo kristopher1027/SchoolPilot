@@ -6,6 +6,7 @@ use App\Http\Controllers\Platform\RegistrationReviewController;
 use App\Http\Controllers\Platform\TenantManagementController;
 use App\Http\Controllers\Platform\SubscriptionManagementController;
 use App\Http\Controllers\Platform\SubscriptionPlanController;
+use App\Http\Controllers\Platform\StorageMonitoringController;
 use App\Http\Controllers\Tenant\StudentController;
 use App\Http\Controllers\Tenant\GuardianController;
 use App\Http\Controllers\Tenant\StaffController;
@@ -67,6 +68,7 @@ Route::prefix('platform')->name('platform.')->group(function () {
         Route::post('/subscriptions', [SubscriptionManagementController::class, 'store'])->name('subscriptions.store');
         Route::post('/subscriptions/{subscription}/cancel', [SubscriptionManagementController::class, 'cancel'])->whereNumber('subscription')->name('subscriptions.cancel');
         Route::get('/subscription-plans', [SubscriptionPlanController::class, 'index'])->name('subscription-plans.index');
+        Route::get('/storage', [StorageMonitoringController::class, 'index'])->name('storage.index');
         Route::post('/subscription-plans', [SubscriptionPlanController::class, 'store'])->name('subscription-plans.store');
         Route::post('/subscription-plans/{plan}', [SubscriptionPlanController::class, 'update'])->whereNumber('plan')->name('subscription-plans.update');
         Route::post('/subscription-plans/{plan}/toggle', [SubscriptionPlanController::class, 'toggle'])->whereNumber('plan')->name('subscription-plans.toggle');
