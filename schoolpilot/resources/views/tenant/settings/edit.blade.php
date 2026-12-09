@@ -10,6 +10,45 @@
     @if(session('success'))
         <div role="status" class="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{{ session('success') }}</div>
     @endif
+
+    <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
+        <div>
+            <h2 class="text-lg font-semibold text-gray-900">Plan and storage usage</h2>
+            <p class="mt-1 text-sm text-gray-500">Current subscription: <strong>{{ $usage['plan_name'] }}</strong>. Storage figures are measured from this school's database and uploaded logo files.</p>
+        </div>
+        @php
+            $usageRows = [
+                ['label' => 'Active students', 'used' => $usage['students'], 'quota' => $usage['student_limit'], 'percent' => $usage['student_percent'], 'warning' => $usage['student_warning'], 'unit' => 'students'],
+                ['label' => 'Database storage', 'used' => $usage['database_bytes'], 'quota' => $usage['database_quota_bytes'], 'percent' => $usage['database_percent'], 'warning' => $usage['database_warning'], 'unit' => ''],
+                ['label' => 'File storage', 'used' => $usage['file_bytes'], 'quota' => $usage['file_quota_bytes'], 'percent' => $usage['file_percent'], 'warning' => $usage['file_warning'], 'unit' => ''],
+            ];
+        @endphp
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+            @foreach($usageRows as $row)
+                <div class="rounded-lg border border-gray-200 p-4">
+                    <p class="text-sm font-semibold text-gray-700">{{ $row['label'] }}</p>
+                    <p class="mt-2 text-xl font-bold text-gray-900">
+                        @if($row['unit'] === 'students')
+                            {{ number_format($row['used']) }}
+                        @else
+                            {{ number_format($row['used'] / 1048576, 2) }} MB
+                        @endif
+                        <span class="text-sm font-normal text-gray-500">/ {{ $row['quota'] === null ? 'Custom / not configured' : ($row['unit'] === 'students' ? number_format($row['quota']) . ' students' : number_format($row['quota'] / 1048576, 2) . ' MB') }}</span>
+                    </p>
+                    @if($row['percent'] !== null)
+                        <div class="mt-3 h-2 overflow-hidden rounded-full bg-gray-100"><div class="h-full rounded-full {{ $row['percent'] >= 100 ? 'bg-red-600' : ($row['percent'] >= 80 ? 'bg-amber-500' : 'bg-blue-600') }}" style="width: {{ $row['percent'] }}%"></div></div>
+                        <p class="mt-1 text-xs text-gray-500">{{ $row['percent'] }}% used</p>
+                    @endif
+                    @if($row['warning'] === 'near_limit')
+                        <p class="mt-2 text-xs font-semibold text-amber-700">Approaching plan allowance (80%+)</p>
+                    @elseif($row['warning'] === 'limit')
+                        <p class="mt-2 text-xs font-semibold text-red-700">Plan allowance reached</p>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+        <p class="text-xs text-gray-500">Database usage includes the SQLite database and its active write-ahead log. File usage currently includes school logo uploads. Backups and temporary import files are not included.</p>
+    </section>
     @if($errors->any())
         <div role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <p class="font-semibold">Please correct the following:</p>
