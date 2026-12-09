@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Console\Commands;
+namespace App\\Console\\Commands;
 
-use Illuminate\Console\Command;
+use Illuminate\\Console\\Command;
 use PDO;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -63,6 +63,7 @@ class BackupSchoolPilotCommand extends Command
 
         $workDirectory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'schoolpilot-backup-'.bin2hex(random_bytes(8));
         $databaseDirectory = $workDirectory.DIRECTORY_SEPARATOR.'databases';
+        $publicSnapshotDirectory = $workDirectory.DIRECTORY_SEPARATOR.'public';
 
         try {
             if (! mkdir($databaseDirectory, 0700, true) && ! is_dir($databaseDirectory)) {
@@ -86,25 +87,15 @@ class BackupSchoolPilotCommand extends Command
                 }
             }
 
+            $publicFiles = $this->snapshotPublicFiles($publicDirectory, $publicSnapshotDirectory);
             $manifestFiles = [];
+
             foreach ($files as $file) {
                 $manifestFiles['databases/'.basename($file)] = hash_file('sha256', $file);
             }
 
-            if (is_dir($publicDirectory)) {
-                $iterator = new RecursiveIteratorIterator(
-                    new RecursiveDirectoryIterator($publicDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
-                );
-
-                foreach ($iterator as $item) {
-                    if (! $item->isFile() || $item->isLink()) {
-                        continue;
-                    }
-
-                    $relative = substr($item->getPathname(), strlen(rtrim($publicDirectory, DIRECTORY_SEPARATOR)) + 1);
-                    $archivePath = 'public/'.str_replace(DIRECTORY_SEPARATOR, '/', $relative);
-                    $manifestFiles[$archivePath] = hash_file('sha256', $item->getPathname());
-                }
+            foreach ($publicFiles as $relativePath => $snapshotPath) {
+                $manifestFiles['public/'.$relativePath] = hash_file('sha256', $snapshotPath);
             }
 
             $manifest = [
@@ -123,27 +114,20 @@ class BackupSchoolPilotCommand extends Command
                 $archive->addFile($file, 'databases/'.basename($file));
             }
 
-            if (is_dir($publicDirectory)) {
-                $iterator = new RecursiveIteratorIterator(
-                    new RecursiveDirectoryIterator($publicDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
-                );
-
-                foreach ($iterator as $item) {
-                    if ($item->isFile() && ! $item->isLink()) {
-                        $relative = substr($item->getPathname(), strlen(rtrim($publicDirectory, DIRECTORY_SEPARATOR)) + 1);
-                        $archive->addFile($item->getPathname(), 'public/'.str_replace(DIRECTORY_SEPARATOR, '/', $relative));
-                    }
-                }
+            foreach ($publicFiles as $relativePath => $snapshotPath) {
+                $archive->addFile($snapshotPath, 'public/'.$relativePath);
             }
 
             $archive->addFromString('manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-            $archive->close();
+            if (! $archive->close()) {
+                throw new RuntimeException('Unable to finalize the backup archive.');
+            }
 
             $this->info('Backup created: '.$destination);
-            $this->info('Databases: '.count($files).'; upload files: '.count(array_filter(array_keys($manifestFiles), fn ($path) => str_starts_with($path, 'public/'))));
+            $this->info('Databases: '.count($files).'; upload files: '.count($publicFiles));
 
             return self::SUCCESS;
-        } catch (\Throwable $exception) {
+        } catch (\\Throwable $exception) {
             if (is_file($destination)) {
                 @unlink($destination);
             }
@@ -165,6 +149,51 @@ class BackupSchoolPilotCommand extends Command
                 @rmdir($workDirectory);
             }
         }
+    }
+
+    /**
+     * Copy public files into the private work directory so the bytes hashed
+     * into the manifest are exactly the bytes later added to the ZIP archive.
+     *
+     * @return array<string, string> Relative archive path => staged file path
+     */
+    private function snapshotPublicFiles(string $sourceDirectory, string $snapshotDirectory): array
+    {
+        if (! is_dir($sourceDirectory)) {
+            return [];
+        }
+
+        if (! mkdir($snapshotDirectory, 0700, true) && ! is_dir($snapshotDirectory)) {
+            throw new RuntimeException('Unable to create the temporary public-files snapshot directory.');
+        }
+
+        $snapshots = [];
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($sourceDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
+        );
+
+        foreach ($iterator as $item) {
+            if (! $item->isFile() || $item->isLink()) {
+                continue;
+            }
+
+            $relativePath = substr($item->getPathname(), strlen(rtrim($sourceDirectory, DIRECTORY_SEPARATOR)) + 1);
+            $relativePath = str_replace(DIRECTORY_SEPARATOR, '/', $relativePath);
+            $snapshotPath = $snapshotDirectory.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+            $snapshotParent = dirname($snapshotPath);
+
+            if (! is_dir($snapshotParent) && ! mkdir($snapshotParent, 0700, true) && ! is_dir($snapshotParent)) {
+                throw new RuntimeException('Unable to stage public upload directory '.$relativePath);
+            }
+
+            if (! copy($item->getPathname(), $snapshotPath)) {
+                throw new RuntimeException('Unable to stage public upload '.$relativePath);
+            }
+
+            $snapshots[$relativePath] = $snapshotPath;
+        }
+
+        return $snapshots;
     }
 
     private function snapshotDatabase(string $source, string $destination): void
