@@ -153,7 +153,7 @@ class SchoolSettingsTest extends TestCase
             ->where('key', 'logo_path')
             ->value('value');
 
-        $this->assertSame('schools/settings-test/logo.png', $logoPath);
+        $this->assertSame('schools/settings-test/logo.webp', $logoPath);
         Storage::disk('public')->assertExists($logoPath);
     }
 
