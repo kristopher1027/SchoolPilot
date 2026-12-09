@@ -48,7 +48,6 @@ class TenantStorageUsageService
             $planCode = $planCode === 'free trial' ? 'starter' : preg_replace('/[^a-z0-9]+/', '-', $planCode);
             $plan = DB::connection('central_sqlite')->table('subscription_plans')
                 ->where('code', $planCode)
-                ->where('is_active', true)
                 ->first();
         }
 
