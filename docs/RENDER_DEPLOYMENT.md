@@ -85,6 +85,10 @@ The command securely prompts for and confirms a temporary administrator password
 - [ ] Verify two tenant school accounts cannot access each other's records.
 - [ ] Take a backup of the persistent disk before the first live release and establish a recurring backup schedule.
 
+## Storage monitoring and capacity operations
+
+For tenant quota warnings, measured usage boundaries, safe remediation, disk capacity planning, and scale-out constraints, follow the [Storage Capacity and Operations Runbook](STORAGE_CAPACITY_AND_OPERATIONS_RUNBOOK.md).
+
 ## Important SQLite hosting limitation
 
 This database-per-school SQLite deployment is intended for a single application instance with persistent disk storage. Do not scale the Render service horizontally across multiple instances sharing SQLite files. For multi-instance/high-concurrency production, plan a migration to a managed database service (for example, PostgreSQL) and a tenant database strategy designed for concurrent access.
