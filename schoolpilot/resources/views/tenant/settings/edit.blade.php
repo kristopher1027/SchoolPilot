@@ -33,7 +33,7 @@
                         @else
                             {{ number_format($row['used'] / 1048576, 2) }} MB
                         @endif
-                        <span class="text-sm font-normal text-gray-500">/ {{ $row['quota'] === null ? 'Custom / unlimited' : ($row['unit'] === 'students' ? number_format($row['quota']) . ' students' : number_format($row['quota'] / 1048576, 2) . ' MB') }}</span>
+                        <span class="text-sm font-normal text-gray-500">/ {{ $row['quota'] === null ? 'Custom / not configured' : ($row['unit'] === 'students' ? number_format($row['quota']) . ' students' : number_format($row['quota'] / 1048576, 2) . ' MB') }}</span>
                     </p>
                     @if($row['percent'] !== null)
                         <div class="mt-3 h-2 overflow-hidden rounded-full bg-gray-100"><div class="h-full rounded-full {{ $row['percent'] >= 100 ? 'bg-red-600' : ($row['percent'] >= 80 ? 'bg-amber-500' : 'bg-blue-600') }}" style="width: {{ $row['percent'] }}%"></div></div>
