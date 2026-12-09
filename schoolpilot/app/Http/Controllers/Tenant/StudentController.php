@@ -92,11 +92,45 @@ class StudentController extends Controller
 
     public function downloadImportTemplate()
     {
-        return response()->streamDownload(function () {
-            $output = fopen('php://output', 'w');
-            fputcsv($output, ['admission_no', 'first_name', 'last_name', 'middle_name', 'gender', 'date_of_birth', 'section_id', 'class_id', 'date_admitted', 'address', 'blood_group', 'genotype', 'allergies']);
-            fclose($output);
-        }, 'student-import-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        if (! class_exists(\ZipArchive::class)) {
+            abort(503, 'ZIP support is required to generate the student import template.');
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'schoolpilot-student-template-');
+        if ($path === false) {
+            abort(500, 'Unable to prepare the student import template.');
+        }
+
+        $archive = new \ZipArchive();
+        if ($archive->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            @unlink($path);
+            abort(500, 'Unable to create the student import template.');
+        }
+
+        $output = fopen('php://temp', 'r+');
+        fputcsv($output, [
+            'admission_no', 'first_name', 'last_name', 'middle_name', 'gender',
+            'date_of_birth', 'section_id', 'class_id', 'date_admitted', 'address',
+            'blood_group', 'genotype', 'allergies', 'passport_image',
+        ]);
+        rewind($output);
+        $archive->addFromString('students.csv', stream_get_contents($output));
+        fclose($output);
+        $archive->addFromString(
+            'README.txt',
+            "SchoolPilot student import bundle\n\n"
+            . "1. Edit students.csv and keep the passport_image column.\n"
+            . "2. Put one passport photograph per student in the passports/ folder.\n"
+            . "3. Enter each image filename in passport_image (example: ada-okafor.jpg).\n"
+            . "4. Use JPG, JPEG, PNG or WebP images, each no larger than 5 MB.\n"
+            . "5. Keep students.csv and passports/ at the ZIP root, then upload this ZIP.\n"
+            . "Each photograph is converted to optimized WebP during import.\n"
+        );
+        $archive->close();
+
+        return response()->download($path, 'student-import-template.zip', [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
     }
 
     public function importCsv(Request $request, WebpImageService $images)
