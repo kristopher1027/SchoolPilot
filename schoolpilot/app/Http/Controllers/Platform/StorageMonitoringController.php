@@ -66,6 +66,13 @@ class StorageMonitoringController extends Controller
             $planCode = strtolower(trim((string) $subscription?->plan));
             $planCode = $planCode === 'free trial' ? 'starter' : preg_replace('/[^a-z0-9]+/', '-', $planCode);
             $plan = $plans->get($planCode);
+            if (! $plan && is_string($planCode)) {
+                $plan = $plans->first(function (object $candidate) use ($planCode): bool {
+                    $normalizedName = strtolower(trim((string) $candidate->name));
+                    $normalizedName = preg_replace('/[^a-z0-9]+/', '-', $normalizedName);
+                    return $normalizedName === $planCode;
+                });
+            }
 
             return (object) [
                 'id' => $tenant->id,
@@ -91,6 +98,7 @@ class StorageMonitoringController extends Controller
             'file_bytes' => (int) $rows->sum('file_bytes'),
             'file_quota_bytes' => (int) $rows->sum('file_quota_bytes'),
             'active_subscriptions' => $subscriptions->count(),
+            'schools_with_custom_or_unconfigured_quotas' => $rows->filter(fn (object $row): bool => $row->database_quota_bytes === null || $row->file_quota_bytes === null)->count(),
         ];
 
         return view('platform.storage.index', compact('rows', 'totals'));
