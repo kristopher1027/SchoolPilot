@@ -19,24 +19,19 @@ class BackupSchoolPilotCommand extends Command
     {
         if (! class_exists(ZipArchive::class)) {
             $this->error('The PHP ZIP extension is required to create backups.');
-
             return self::FAILURE;
         }
 
         $destination = (string) $this->option('destination');
-
         if ($destination === '' || ! str_starts_with($destination, DIRECTORY_SEPARATOR)) {
             $this->error('Provide an absolute --destination path outside the application data directories.');
-
             return self::FAILURE;
         }
 
         $destination = rtrim($destination, DIRECTORY_SEPARATOR);
         $parent = dirname($destination);
-
         if (! is_dir($parent) || ! is_writable($parent) || file_exists($destination)) {
             $this->error('The destination directory must exist and be writable, and the archive must not already exist.');
-
             return self::FAILURE;
         }
 
@@ -50,19 +45,18 @@ class BackupSchoolPilotCommand extends Command
             if ($realParent !== false && $realSource !== false
                 && ($realParent === $realSource || str_starts_with($realParent.DIRECTORY_SEPARATOR, rtrim($realSource, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR))) {
                 $this->error('The backup destination must be outside the central database, tenant database, and public upload directories.');
-
                 return self::FAILURE;
             }
         }
 
         if (! is_file($central)) {
             $this->error('The configured central SQLite database does not exist.');
-
             return self::FAILURE;
         }
 
         $workDirectory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'schoolpilot-backup-'.bin2hex(random_bytes(8));
         $databaseDirectory = $workDirectory.DIRECTORY_SEPARATOR.'databases';
+        $publicSnapshotDirectory = $workDirectory.DIRECTORY_SEPARATOR.'public';
 
         try {
             if (! mkdir($databaseDirectory, 0700, true) && ! is_dir($databaseDirectory)) {
@@ -79,32 +73,19 @@ class BackupSchoolPilotCommand extends Command
                         continue;
                     }
 
-                    $name = basename($tenantDatabase);
-                    $snapshot = $databaseDirectory.DIRECTORY_SEPARATOR.$name;
+                    $snapshot = $databaseDirectory.DIRECTORY_SEPARATOR.basename($tenantDatabase);
                     $this->snapshotDatabase($tenantDatabase, $snapshot);
                     $files[] = $snapshot;
                 }
             }
 
+            $publicFiles = $this->snapshotPublicFiles($publicDirectory, $publicSnapshotDirectory);
             $manifestFiles = [];
             foreach ($files as $file) {
                 $manifestFiles['databases/'.basename($file)] = hash_file('sha256', $file);
             }
-
-            if (is_dir($publicDirectory)) {
-                $iterator = new RecursiveIteratorIterator(
-                    new RecursiveDirectoryIterator($publicDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
-                );
-
-                foreach ($iterator as $item) {
-                    if (! $item->isFile() || $item->isLink()) {
-                        continue;
-                    }
-
-                    $relative = substr($item->getPathname(), strlen(rtrim($publicDirectory, DIRECTORY_SEPARATOR)) + 1);
-                    $archivePath = 'public/'.str_replace(DIRECTORY_SEPARATOR, '/', $relative);
-                    $manifestFiles[$archivePath] = hash_file('sha256', $item->getPathname());
-                }
+            foreach ($publicFiles as $relativePath => $snapshotPath) {
+                $manifestFiles['public/'.$relativePath] = hash_file('sha256', $snapshotPath);
             }
 
             $manifest = [
@@ -120,36 +101,34 @@ class BackupSchoolPilotCommand extends Command
             }
 
             foreach ($files as $file) {
-                $archive->addFile($file, 'databases/'.basename($file));
+                if (! $archive->addFile($file, 'databases/'.basename($file))) {
+                    throw new RuntimeException('Unable to add database snapshot '.basename($file).' to the archive.');
+                }
             }
-
-            if (is_dir($publicDirectory)) {
-                $iterator = new RecursiveIteratorIterator(
-                    new RecursiveDirectoryIterator($publicDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
-                );
-
-                foreach ($iterator as $item) {
-                    if ($item->isFile() && ! $item->isLink()) {
-                        $relative = substr($item->getPathname(), strlen(rtrim($publicDirectory, DIRECTORY_SEPARATOR)) + 1);
-                        $archive->addFile($item->getPathname(), 'public/'.str_replace(DIRECTORY_SEPARATOR, '/', $relative));
-                    }
+            foreach ($publicFiles as $relativePath => $snapshotPath) {
+                if (! $archive->addFile($snapshotPath, 'public/'.$relativePath)) {
+                    throw new RuntimeException('Unable to add public upload '.$relativePath.' to the archive.');
                 }
             }
 
-            $archive->addFromString('manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-            $archive->close();
+            if (! $archive->addFromString('manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))) {
+                throw new RuntimeException('Unable to add the backup manifest.');
+            }
+            if (! $archive->close()) {
+                throw new RuntimeException('Unable to finalize the backup archive.');
+            }
 
             $this->info('Backup created: '.$destination);
-            $this->info('Databases: '.count($files).'; upload files: '.count(array_filter(array_keys($manifestFiles), fn ($path) => str_starts_with($path, 'public/'))));
-
+            $this->info('Databases: '.count($files).'; upload files: '.count($publicFiles));
             return self::SUCCESS;
         } catch (\Throwable $exception) {
+            if (isset($archive) && $archive instanceof ZipArchive) {
+                @$archive->close();
+            }
             if (is_file($destination)) {
                 @unlink($destination);
             }
-
             $this->error('Backup failed: '.$exception->getMessage());
-
             return self::FAILURE;
         } finally {
             if (is_dir($workDirectory)) {
@@ -157,14 +136,54 @@ class BackupSchoolPilotCommand extends Command
                     new RecursiveDirectoryIterator($workDirectory, RecursiveDirectoryIterator::SKIP_DOTS),
                     RecursiveIteratorIterator::CHILD_FIRST
                 );
-
                 foreach ($iterator as $item) {
                     $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
                 }
-
                 @rmdir($workDirectory);
             }
         }
+    }
+
+    /**
+     * Stage public files so manifest hashes describe the exact bytes added to the ZIP.
+     *
+     * @return array<string, string> Relative archive path => staged file path
+     */
+    private function snapshotPublicFiles(string $sourceDirectory, string $snapshotDirectory): array
+    {
+        if (! is_dir($sourceDirectory)) {
+            return [];
+        }
+        if (! mkdir($snapshotDirectory, 0700, true) && ! is_dir($snapshotDirectory)) {
+            throw new RuntimeException('Unable to create the temporary public-files snapshot directory.');
+        }
+
+        $snapshots = [];
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($sourceDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
+        );
+
+        foreach ($iterator as $item) {
+            if (! $item->isFile() || $item->isLink()) {
+                continue;
+            }
+
+            $relativePath = substr($item->getPathname(), strlen(rtrim($sourceDirectory, DIRECTORY_SEPARATOR)) + 1);
+            $relativePath = str_replace(DIRECTORY_SEPARATOR, '/', $relativePath);
+            $snapshotPath = $snapshotDirectory.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+            $snapshotParent = dirname($snapshotPath);
+
+            if (! is_dir($snapshotParent) && ! mkdir($snapshotParent, 0700, true) && ! is_dir($snapshotParent)) {
+                throw new RuntimeException('Unable to stage public upload directory '.$relativePath);
+            }
+            if (! copy($item->getPathname(), $snapshotPath)) {
+                throw new RuntimeException('Unable to stage public upload '.$relativePath);
+            }
+
+            $snapshots[$relativePath] = $snapshotPath;
+        }
+
+        return $snapshots;
     }
 
     private function snapshotDatabase(string $source, string $destination): void
