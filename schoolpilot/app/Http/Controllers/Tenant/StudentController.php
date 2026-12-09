@@ -309,6 +309,10 @@ class StudentController extends Controller
             'reason' => ['required', 'string', 'max:2000'],
         ]);
 
+        if ($student->status !== 'active' && $data['status'] === 'active') {
+            app(TenantStorageUsageService::class)->assertCanAddStudents((string) $request->route('school'), 1);
+        }
+
         DB::connection('tenant_sqlite')->transaction(function () use ($student, $data) {
             // Use the same class-first lock order as attendance submissions.
             // Lock both old and new classes in stable order before the student.
