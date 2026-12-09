@@ -228,13 +228,9 @@ class StudentController extends Controller
         $data['status'] = 'active';
 
         try {
-            app(TenantStorageUsageService::class)->assertCanAddStudents((string) $request->route('school'), 1);
-        } catch (ValidationException $exception) {
-            return back()->withErrors($exception->errors())->withInput();
-        }
+            $student = DB::connection('tenant_sqlite')->transaction(function () use ($data, $request) {
+                app(TenantStorageUsageService::class)->assertCanAddStudents((string) $request->route('school'), 1);
 
-        try {
-            $student = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
                 if (! empty($data['class_id'])) {
                     SchoolClass::query()->whereKey($data['class_id'])->lockForUpdate()->firstOrFail();
                 }
