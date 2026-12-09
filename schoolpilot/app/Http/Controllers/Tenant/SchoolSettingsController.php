@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Services\Images\WebpImageService;
+use App\Services\Subscriptions\TenantStorageUsageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use App\Services\Subscriptions\TenantStorageUsageService;
 
 class SchoolSettingsController extends Controller
 {
@@ -14,13 +15,12 @@ class SchoolSettingsController extends Controller
     {
         $settings = DB::connection('tenant_sqlite')->table('settings')->pluck('value', 'key');
         $logoUrl = $settings->get('logo_path') ? Storage::disk('public')->url($settings->get('logo_path')) : null;
-
         $usage = app(TenantStorageUsageService::class)->forSchool((string) request()->route('school'));
 
         return view('tenant.settings.edit', compact('settings', 'logoUrl', 'usage'));
     }
 
-    public function update(Request $request)
+    public function update(Request $request, WebpImageService $images)
     {
         $validated = $request->validate([
             'school_name' => ['required', 'string', 'max:150'],
@@ -30,7 +30,7 @@ class SchoolSettingsController extends Controller
             'phone' => ['nullable', 'string', 'max:40'],
             'address' => ['nullable', 'string', 'max:1000'],
             'website' => ['nullable', 'url', 'max:255'],
-            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ]);
 
         $schoolSlug = (string) $request->route('school');
@@ -38,6 +38,7 @@ class SchoolSettingsController extends Controller
         $newLogoPath = null;
 
         if ($request->hasFile('logo')) {
+            $webpBytes = $images->convert($request->file('logo'), 1200, 82);
             $replacedLogoBytes = is_string($oldLogoPath)
                 && str_starts_with($oldLogoPath, 'schools/' . $schoolSlug . '/')
                 && Storage::disk('public')->exists($oldLogoPath)
@@ -46,17 +47,13 @@ class SchoolSettingsController extends Controller
 
             app(TenantStorageUsageService::class)->assertCanStoreFile(
                 $schoolSlug,
-                (int) $request->file('logo')->getSize(),
+                strlen($webpBytes),
                 $replacedLogoBytes,
+                'logo',
             );
 
-            $newLogoPath = $request->file('logo')->storePubliclyAs(
-                'schools/' . $schoolSlug,
-                'logo.' . $request->file('logo')->extension(),
-                'public',
-            );
-
-            if (! $newLogoPath) {
+            $newLogoPath = 'schools/' . $schoolSlug . '/logo.webp';
+            if (! Storage::disk('public')->put($newLogoPath, $webpBytes)) {
                 return back()->withInput()->withErrors(['logo' => 'The school logo could not be saved. Please try again.']);
             }
         }
@@ -81,6 +78,6 @@ class SchoolSettingsController extends Controller
         }
 
         return redirect()->to('/school/' . $schoolSlug . '/settings')
-            ->with('success', 'School profile updated successfully.');
+            ->with('success', 'School profile updated successfully. Uploaded images are stored as optimized WebP files.');
     }
 }
