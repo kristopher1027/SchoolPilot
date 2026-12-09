@@ -7,7 +7,7 @@
     </div>
 
     <div class="bg-white rounded-lg shadow p-6 max-w-3xl">
-        <form method="POST" action="{{ url('/school/' . request()->route('school')) }}/students">
+        <form method="POST" enctype="multipart/form-data" action="{{ url('/school/' . request()->route('school')) }}/students">
             @csrf
             
             @if($errors->any())
@@ -76,6 +76,13 @@
                         @endforeach
                     </select>
                 </div>
+            </div>
+
+            <div class="mt-6">
+                <label for="passport" class="block text-sm font-medium text-gray-700">Student passport photograph <span class="text-red-600">*</span></label>
+                <input id="passport" type="file" name="passport" accept="image/jpeg,image/png,image/webp" required class="mt-1 block w-full rounded-md border border-gray-300 p-2">
+                <p class="mt-1 text-xs text-gray-500">JPG, PNG or WebP, maximum 5 MB. SchoolPilot automatically converts it to optimized WebP.</p>
+                @error('passport')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
             </div>
 
             <div class="mt-8 flex justify-end">
