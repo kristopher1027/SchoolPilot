@@ -11,7 +11,7 @@ class Student extends Model
 
     protected $fillable = [
         'admission_no', 'first_name', 'last_name', 'middle_name', 'gender',
-        'date_of_birth', 'section_id', 'class_id', 'date_admitted', 'status',
+        'date_of_birth', 'photo_url', 'section_id', 'class_id', 'date_admitted', 'status',
         'address', 'blood_group', 'genotype', 'allergies',
     ];
 
