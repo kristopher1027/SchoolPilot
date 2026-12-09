@@ -271,7 +271,7 @@ class StudentController extends Controller
         } catch (ValidationException $exception) {
             Storage::disk('public')->delete($photoPath);
             return back()->withErrors($exception->errors())->withInput();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             Storage::disk('public')->delete($photoPath);
             throw $exception;
         }
@@ -330,7 +330,7 @@ class StudentController extends Controller
 
         try {
             $student->update($data);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($newPhotoPath) {
                 Storage::disk('public')->delete($newPhotoPath);
             }
