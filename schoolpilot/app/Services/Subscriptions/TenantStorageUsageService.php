@@ -30,11 +30,20 @@ class TenantStorageUsageService
         $plan = null;
         if (Schema::connection('central_sqlite')->hasTable('subscriptions')) {
             $today = now()->toDateString();
-            $subscription = DB::connection('central_sqlite')->table('subscriptions')
-                ->where('school_id', $tenant->id)
+            $subscriptions = DB::connection('central_sqlite')->table('subscriptions')
+                ->where('school_id', $tenant->id);
+
+            $subscription = (clone $subscriptions)
                 ->where('status', 'active')
                 ->where('starts_at', '<=', $today)
                 ->where('ends_at', '>=', $today)
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->first();
+
+            // Settings remains available after expiry; retain the last plan's
+            // limits there so schools cannot bypass file quotas after expiry.
+            $subscription ??= $subscriptions
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->first();
@@ -118,7 +127,7 @@ class TenantStorageUsageService
         $bytes = is_file($path) ? (int) filesize($path) : 0;
 
         // SQLite WAL pages are part of the database's live storage footprint.
-        foreach ([$path . '-wal'] as $sidecar) {
+        foreach ([$path . '-wal', $path . '-shm'] as $sidecar) {
             if (is_file($sidecar)) {
                 $bytes += (int) filesize($sidecar);
             }
