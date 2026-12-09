@@ -58,6 +58,7 @@ class BackupSchoolPilotCommandTest extends TestCase
             $this->assertArrayHasKey('databases/central.sqlite', $manifest['files_sha256']);
             $this->assertArrayHasKey('databases/greenfield.sqlite', $manifest['files_sha256']);
             $this->assertArrayHasKey('public/schools/greenfield/logo.png', $manifest['files_sha256']);
+            $this->assertSame(hash('sha256', 'logo-bytes'), $manifest['files_sha256']['public/schools/greenfield/logo.png']);
             $zip->close();
 
             $snapshotPath = $root.'/snapshot.sqlite';
