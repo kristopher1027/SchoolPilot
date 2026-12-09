@@ -74,6 +74,7 @@
             <table class="min-w-full divide-y divide-gray-200">
                 <thead class="bg-gray-50">
                     <tr>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Photo</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Admission No.</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Student</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Section / Class</th>
@@ -85,6 +86,9 @@
                 <tbody class="divide-y divide-gray-200">
                     @forelse($students as $student)
                         <tr>
+                            <td class="px-4 py-3">
+                                @if($student->photo_url)<img src="{{ \\Illuminate\\Support\\Facades\\Storage::disk('public')->url($student->photo_url) }}" alt="" class="h-10 w-8 rounded object-cover">@else<span class="text-xs text-amber-700">Missing</span>@endif
+                            </td>
                             <td class="px-4 py-3 text-sm font-medium text-gray-900">{{ $student->admission_no }}</td>
                             <td class="px-4 py-3 text-sm text-gray-700">{{ $student->last_name }}, {{ $student->first_name }} {{ $student->middle_name }}</td>
                             <td class="px-4 py-3 text-sm text-gray-600">{{ $student->section?->name ?? '—' }} / {{ $student->schoolClass?->name ?? 'Unassigned' }}</td>
@@ -97,7 +101,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="px-6 py-10 text-center text-gray-500">No students match these filters.</td></tr>
+                        <tr><td colspan="7" class="px-6 py-10 text-center text-gray-500">No students match these filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>
