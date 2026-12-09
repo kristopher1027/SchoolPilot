@@ -13,6 +13,9 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Validator;
 use App\Services\Subscriptions\TenantStorageUsageService;
+use App\Services\Images\WebpImageService;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class StudentController extends Controller
 {
@@ -222,9 +225,20 @@ class StudentController extends Controller
         return view('tenant.students.create', compact('sections', 'classes'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, WebpImageService $images)
     {
         $data = $this->validatedStudentData($request);
+        $request->validate([
+            'passport' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+        $schoolSlug = (string) $request->route('school');
+        $webpBytes = $images->convert($request->file('passport'), 1200, 82);
+        app(TenantStorageUsageService::class)->assertCanStoreFile($schoolSlug, strlen($webpBytes), 0, 'passport');
+        $photoPath = 'schools/' . $schoolSlug . '/students/' . Str::uuid() . '/passport.webp';
+        if (! Storage::disk('public')->put($photoPath, $webpBytes)) {
+            return back()->withInput()->withErrors(['passport' => 'The passport photograph could not be saved. Please try again.']);
+        }
+        $data['photo_url'] = $photoPath;
         $data['status'] = 'active';
 
         try {
@@ -255,7 +269,11 @@ class StudentController extends Controller
                 return $student;
             });
         } catch (ValidationException $exception) {
+            Storage::disk('public')->delete($photoPath);
             return back()->withErrors($exception->errors())->withInput();
+        } catch (\\Throwable $exception) {
+            Storage::disk('public')->delete($photoPath);
+            throw $exception;
         }
 
         return redirect('/school/' . $request->route('school') . '/students/' . $student->id)
@@ -286,10 +304,43 @@ class StudentController extends Controller
         return view('tenant.students.edit', compact('student'));
     }
 
-    public function update(Request $request, string $school, Student $student)
+    public function update(Request $request, string $school, Student $student, WebpImageService $images)
     {
         $data = $this->validatedStudentData($request, $student);
-        $student->update($data);
+        $oldPhotoPath = $student->photo_url;
+        $newPhotoPath = null;
+
+        if ($request->hasFile('passport')) {
+            $request->validate([
+                'passport' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            ]);
+            $webpBytes = $images->convert($request->file('passport'), 1200, 82);
+            $replacingBytes = is_string($oldPhotoPath)
+                && str_starts_with($oldPhotoPath, 'schools/' . $school . '/students/')
+                && Storage::disk('public')->exists($oldPhotoPath)
+                    ? (int) Storage::disk('public')->size($oldPhotoPath)
+                    : 0;
+            app(TenantStorageUsageService::class)->assertCanStoreFile($school, strlen($webpBytes), $replacingBytes, 'passport');
+            $newPhotoPath = 'schools/' . $school . '/students/' . Str::uuid() . '/passport.webp';
+            if (! Storage::disk('public')->put($newPhotoPath, $webpBytes)) {
+                return back()->withInput()->withErrors(['passport' => 'The passport photograph could not be saved. Please try again.']);
+            }
+            $data['photo_url'] = $newPhotoPath;
+        }
+
+        try {
+            $student->update($data);
+        } catch (\\Throwable $exception) {
+            if ($newPhotoPath) {
+                Storage::disk('public')->delete($newPhotoPath);
+            }
+            throw $exception;
+        }
+
+        if ($newPhotoPath && is_string($oldPhotoPath)
+            && str_starts_with($oldPhotoPath, 'schools/' . $school . '/students/')) {
+            Storage::disk('public')->delete($oldPhotoPath);
+        }
 
         return redirect('/school/' . $request->route('school') . '/students/' . $student->id)
             ->with('success', 'Student personal record updated successfully.');
@@ -398,6 +449,7 @@ class StudentController extends Controller
     private function validatedStudentData(Request $request, ?Student $student = null): array
     {
         $rules = [
+            'passport' => ['sometimes', 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
