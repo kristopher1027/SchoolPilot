@@ -17,6 +17,15 @@
         <div class="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-6"><ul class="list-disc pl-5">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
     @endif
 
+    <div class="bg-white rounded-lg shadow p-5 mb-5 flex items-center gap-5">
+        @if($student->photo_url)
+            <img src="{{ \\Illuminate\\Support\\Facades\\Storage::disk('public')->url($student->photo_url) }}" alt="Passport photograph of {{ $student->first_name }} {{ $student->last_name }}" class="h-36 w-28 rounded-lg object-cover">
+        @else
+            <div class="h-36 w-28 rounded-lg bg-slate-100 flex items-center justify-center text-xs text-slate-500 text-center p-2">Passport not yet uploaded</div>
+        @endif
+        <div><h4 class="font-semibold text-gray-800">Student passport photograph</h4><p class="text-sm text-gray-500">Stored securely in this school's upload directory as WebP.</p></div>
+    </div>
+
     <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
         <section class="bg-white rounded-lg shadow p-5">
             <h4 class="font-semibold text-gray-800 mb-4">Personal Information</h4>
