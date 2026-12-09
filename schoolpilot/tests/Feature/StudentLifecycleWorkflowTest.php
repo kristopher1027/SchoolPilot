@@ -91,6 +91,7 @@ class StudentLifecycleWorkflowTest extends TestCase
             $table->string('middle_name')->nullable();
             $table->string('gender');
             $table->date('date_of_birth');
+            $table->string('photo_url')->nullable();
             $table->unsignedBigInteger('section_id');
             $table->unsignedBigInteger('class_id')->nullable();
             $table->date('date_admitted');
@@ -215,6 +216,7 @@ class StudentLifecycleWorkflowTest extends TestCase
 
     public function test_initial_enrollment_saves_validated_section_and_class_placement_with_history(): void
     {
+        Storage::fake('public');
         $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
         $classId = DB::table('classes')->insertGetId(['section_id' => $sectionId, 'name' => 'Primary 1', 'level' => 1, 'created_at' => now(), 'updated_at' => now()]);
 
@@ -227,6 +229,7 @@ class StudentLifecycleWorkflowTest extends TestCase
             'date_admitted' => '2026-09-01',
             'section_id' => $sectionId,
             'class_id' => $classId,
+            'passport' => UploadedFile::fake()->image('ada-passport.png'),
         ])->assertRedirect()
           ->assertSessionHasNoErrors();
 
@@ -236,6 +239,10 @@ class StudentLifecycleWorkflowTest extends TestCase
             'class_id' => $classId,
             'status' => 'active',
         ], 'tenant_sqlite');
+        $student = DB::connection('tenant_sqlite')->table('students')->where('admission_no', 'NEW-001')->first();
+        $this->assertStringEndsWith('.webp', $student->photo_url);
+        Storage::disk('public')->assertExists($student->photo_url);
+
         $this->assertDatabaseHas('student_enrollment_history', [
             'change_type' => 'enrollment',
             'to_section_id' => $sectionId,
@@ -246,6 +253,7 @@ class StudentLifecycleWorkflowTest extends TestCase
 
     public function test_initial_enrollment_rejects_a_class_from_another_section(): void
     {
+        Storage::fake('public');
         $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
         $otherSectionId = DB::table('sections')->insertGetId(['name' => 'Secondary', 'code' => 'SEC', 'created_at' => now(), 'updated_at' => now()]);
         $wrongClassId = DB::table('classes')->insertGetId(['section_id' => $otherSectionId, 'name' => 'JSS 1', 'level' => 7, 'created_at' => now(), 'updated_at' => now()]);
