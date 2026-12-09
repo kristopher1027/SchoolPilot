@@ -17,8 +17,9 @@ RUN composer dump-autoload --no-dev --optimize
 
 FROM php:8.4-apache
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libicu-dev libonig-dev libzip-dev libcurl4-openssl-dev libsqlite3-dev libxml2-dev unzip \
-    && docker-php-ext-install pdo_sqlite mbstring bcmath intl zip curl xml \
+    libicu-dev libonig-dev libzip-dev libcurl4-openssl-dev libsqlite3-dev libxml2-dev libjpeg62-turbo-dev libpng-dev libwebp-dev unzip \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install pdo_sqlite mbstring bcmath intl zip curl xml gd \
     && sed -i 's/Listen 80/Listen 10000/' /etc/apache2/ports.conf \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
