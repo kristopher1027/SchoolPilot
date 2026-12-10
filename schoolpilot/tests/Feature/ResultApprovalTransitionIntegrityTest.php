@@ -74,9 +74,9 @@ class ResultApprovalTransitionIntegrityTest extends TestCase
         $method = substr($source, $approveStart, $reportCardStart - $approveStart);
 
         $this->assertStringContainsString("table('class_teachers')", $method);
-        $this->assertStringContainsString("->where('staff_id', $staff->id)", $method);
-        $this->assertStringContainsString("->where('class_id', $approval->class_id)", $method);
-        $this->assertStringContainsString("->where('academic_session_id', $validated['session_id'])", $method);
+        $this->assertStringContainsString('->where(\'staff_id\', $staff->id)', $method);
+        $this->assertStringContainsString('->where(\'class_id\', $approval->class_id)', $method);
+        $this->assertStringContainsString('->where(\'academic_session_id\', $validated[\'session_id\'])', $method);
         $this->assertStringContainsString('You are not assigned as the class teacher', $method);
     }
 
