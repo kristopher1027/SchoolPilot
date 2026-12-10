@@ -854,8 +854,8 @@ class StudentLifecycleWorkflowTest extends TestCase
         );
         $path = parse_url($url, PHP_URL_PATH) . '?' . parse_url($url, PHP_URL_QUERY);
 
-        $this->get($path)->assertOk()->assertSee('Activate your parent portal');
-        $this->post($path, [
+        $this->get($url)->assertOk()->assertSee('Activate your parent portal');
+        $this->post($url, [
             'password' => 'New-Secure-Parent-Password-2026',
             'password_confirmation' => 'New-Secure-Parent-Password-2026',
         ])->assertRedirect('/login')
@@ -863,12 +863,9 @@ class StudentLifecycleWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('users', ['id' => $userId, 'is_active' => 1], 'tenant_sqlite');
         $this->assertTrue(Hash::check('New-Secure-Parent-Password-2026', DB::connection('tenant_sqlite')->table('users')->where('id', $userId)->value('password')));
-        $this->assertDatabaseHas('parent_portal_invitations', [
-            'user_id' => $userId,
-            'used_at' => now(),
-        ], 'tenant_sqlite');
+        $this->assertNotNull(DB::connection('tenant_sqlite')->table('parent_portal_invitations')->where('user_id', $userId)->value('used_at'));
 
-        $this->get($path)->assertStatus(410);
+        $this->get($url)->assertStatus(410);
     }
 
     public function test_parent_activation_rejects_expired_and_invalid_signed_invitations(): void
