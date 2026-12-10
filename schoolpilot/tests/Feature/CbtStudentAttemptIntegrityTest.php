@@ -14,10 +14,10 @@ class CbtStudentAttemptIntegrityTest extends TestCase
 
         $this->assertStringContainsString("DB::connection('tenant_sqlite')", $controller);
         $this->assertStringContainsString("->where('class_id', \$classId)", $controller);
-        $this->assertStringContainsString("'expires_at' => $expiresAt", $controller);
+        $this->assertStringContainsString("'expires_at' => " . '$expiresAt', $controller);
         $this->assertStringContainsString("'status' => 'submitted'", $controller);
         $this->assertStringContainsString("['multiple_choice', 'true_false']", $controller);
-        $this->assertStringContainsString("'requires_manual_marking' => $manual", $controller);
+        $this->assertStringContainsString("'requires_manual_marking' => " . '$manual', $controller);
         $this->assertStringContainsString("Schema::create('cbt_student_attempts'", $migration);
         $this->assertStringContainsString("Schema::create('cbt_student_answers'", $migration);
         $this->assertStringContainsString("cbt_student_single_attempt_unique", $migration);
