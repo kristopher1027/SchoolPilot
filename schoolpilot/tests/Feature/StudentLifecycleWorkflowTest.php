@@ -461,6 +461,7 @@ class StudentLifecycleWorkflowTest extends TestCase
 
         $this->post('/school/student-lifecycle-test/students/import', ['file' => $file])
             ->assertRedirect('/school/student-lifecycle-test/students')
+            ->assertSessionHas('import_errors', [])
             ->assertSessionHas('success', '1 student(s) imported.');
 
         $this->assertDatabaseHas('students', ['admission_no' => 'CSV-001', 'first_name' => 'Ada'], 'tenant_sqlite');
