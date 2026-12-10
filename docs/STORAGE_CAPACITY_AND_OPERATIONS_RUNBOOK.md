@@ -11,7 +11,7 @@ Open **Platform Admin → Storage monitoring** (route: \`/platform/storage\`).
 | Metric | Current measurement |
 |---|---|
 | Per-school database footprint | Tenant SQLite database file plus its \`-wal\` and \`-shm\` sidecars when present |
-| Per-school file footprint | Files beneath the school's \`schools/{slug}\` directory on the Laravel public disk (currently used for school logo uploads) |
+| Per-school file footprint | All files beneath the school's \`schools/{slug}\` directory on the Laravel public disk, including school logos and student passport photographs |
 | Database/file quota | Logical allowances from the recognized subscription plan in the central plan catalogue |
 | Platform aggregate | Sum of the measured tenant footprints and configured quotas |
 
@@ -24,7 +24,7 @@ The figures are not a complete physical-disk accounting:
 - School file measurements exclude backups, temporary uploads, app/runtime files, logs, and files outside the tenant directory.
 - Logical plan quotas are not a reservation of physical disk space. Schools may use less than their allowance.
 - A missing or custom quota must be reviewed in the plan catalogue; do not treat it as unlimited or assign an assumed value.
-- Current file quota enforcement is applied to school logo uploads. Do not claim every upload path or every database write is hard-capped yet.
+- File quota enforcement currently covers school logo uploads and student passport photographs uploaded during individual enrollment, student edits, and ZIP/CSV imports. It does not cover files stored outside \`schools/{slug}\`, backups, temporary uploads, or every possible application upload path.
 
 ## Responding to usage warnings
 
@@ -94,7 +94,7 @@ Use the procedure in [Render deployment and release checklist](RENDER_DEPLOYMENT
 
 The following remain follow-up engineering/operations work, not capabilities promised by the current dashboard:
 - Host-level disk free-space monitoring and alerts.
-- Complete accounting of all upload locations, backups, and temporary storage.
+- Accounting for upload locations outside \`schools/{slug}\`, backups, and temporary storage.
 - Universal hard database quota enforcement across every write path.
 - Scheduled usage snapshots, growth trend charts, and notifications.
 - Automated off-site backups and retention policies.
