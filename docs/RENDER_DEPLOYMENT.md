@@ -56,11 +56,12 @@ The Docker entrypoint:
 2. Creates the central and tenant database directories on the mounted disk.
 3. Caches Laravel configuration.
 4. Runs central database migrations.
-5. Runs the Greenfield demo setup only when `SCHOOLPILOT_DEMO_MODE=true` (or `1`).
-6. Gives the Apache `www-data` process access to the SQLite files and their containing directories.
-7. Starts Apache on Render's expected port.
+5. Applies pending tenant migrations to every registered school database (including suspended schools) and the legacy Greenfield database when present. A missing registered tenant database or failed migration stops startup instead of serving a school with an outdated schema.
+6. Runs the Greenfield demo setup only when `SCHOOLPILOT_DEMO_MODE=true` (or `1`).
+7. Gives the Apache `www-data` process access to the SQLite files and their containing directories.
+8. Starts Apache on Render's expected port.
 
-The demo setup applies pending tenant migrations and refreshes the configured demo administrator password. It is not run for a real-school service when demo mode is disabled.
+The tenant migration step runs for both demo and real-school services. The demo setup separately seeds the demo baseline and refreshes the configured demo administrator password; it is not run for a real-school service when demo mode is disabled.
 
 ## Provisioning a real school
 
@@ -78,7 +79,7 @@ The command securely prompts for and confirms a temporary administrator password
 - [ ] Confirm the central and tenant paths match the environment variables above.
 - [ ] Confirm `APP_KEY` is stable and `APP_DEBUG=false`.
 - [ ] Confirm demo mode is enabled only for the demo service.
-- [ ] Confirm the deployment logs show central migrations completed and Apache started.
+- [ ] Confirm deployment logs show central migrations and all registered tenant migrations completed before Apache started.
 - [ ] Open `/up` and confirm it returns HTTP 200.
 - [ ] Sign in to the correct school path and verify dashboard, student, fee, payroll, and parent portal pages.
 - [ ] Create or update a harmless test record, redeploy, and confirm it remains.

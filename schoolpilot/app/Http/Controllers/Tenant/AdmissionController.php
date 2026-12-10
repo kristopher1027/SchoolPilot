@@ -9,6 +9,9 @@ use App\Models\Tenant\SchoolClass;
 use App\Models\Tenant\Section;
 use App\Models\Tenant\Student;
 use App\Models\Tenant\User;
+use App\Services\ParentPortalInvitationService;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -160,7 +163,7 @@ class AdmissionController extends Controller
                 'changed_by' => Auth::guard('school')->id(),
             ]);
 
-            $guardianLinked = $this->linkApplicantGuardian($lockedApplication, $student);
+            $guardianLink = $this->linkApplicantGuardian($lockedApplication, $student);
 
             $lockedApplication->update([
                 'status' => 'converted',
@@ -169,16 +172,33 @@ class AdmissionController extends Controller
                 'reviewed_at' => now(),
             ]);
 
-            return ['student' => $student, 'guardian_linked' => $guardianLinked];
+            return ['student' => $student, 'guardian_link' => $guardianLink];
         });
 
         if (! $conversion) {
             return back()->withErrors(['application' => 'Only accepted applications with a valid class/section and no prior enrollment can be converted.']);
         }
 
-        $message = $conversion['guardian_linked']
-            ? 'Applicant enrolled and guardian linked. Set a portal password from the parent record to enable parent access.'
-            : 'Applicant enrolled as a student. Add the parent/guardian link from the student profile.';
+        $message = 'Applicant enrolled as a student.';
+        if ($conversion['guardian_link']) {
+            $guardianUser = User::query()->find($conversion['guardian_link']['user_id']);
+            $message = 'Applicant enrolled and guardian linked.';
+            if ($conversion['guardian_link']['created'] && $guardianUser && ! $guardianUser->is_active) {
+                try {
+                    app(ParentPortalInvitationService::class)->send($guardianUser, $school);
+                    $message .= ' A secure parent portal activation email has been sent.';
+                } catch (Throwable $exception) {
+                    Log::warning('Parent portal activation email could not be sent after admission conversion.', [
+                        'school' => $school,
+                        'guardian_user_id' => $guardianUser->id,
+                        'exception' => $exception->getMessage(),
+                    ]);
+                    $message .= ' The activation email could not be sent; resend it from the parent record.';
+                }
+            }
+        } else {
+            $message .= ' Add the parent/guardian link from the student profile.';
+        }
 
         return redirect('/school/' . $school . '/students/' . $conversion['student']->id)
             ->with('success', $message);
@@ -188,11 +208,11 @@ class AdmissionController extends Controller
      * Create or reuse the applicant's guardian and link them to the new student.
      * Newly created parent accounts stay inactive until the school sets a password.
      */
-    private function linkApplicantGuardian(AdmissionApplication $application, Student $student): bool
+    private function linkApplicantGuardian(AdmissionApplication $application, Student $student): ?array
     {
         $email = strtolower(trim((string) $application->guardian_email));
         if ($email === '') {
-            return false;
+            return null;
         }
 
         $connection = DB::connection('tenant_sqlite');
@@ -206,6 +226,7 @@ class AdmissionController extends Controller
             ]);
         }
 
+        $created = false;
         if (! $user) {
             $user = User::create([
                 'name' => trim($application->guardian_name),
@@ -215,6 +236,7 @@ class AdmissionController extends Controller
                 'role' => 'parent',
                 'is_active' => false,
             ]);
+            $created = true;
         }
 
         $guardian = Guardian::firstOrCreate(
@@ -236,6 +258,6 @@ class AdmissionController extends Controller
             'updated_at' => now(),
         ]);
 
-        return true;
+        return ['user_id' => (int) $user->id, 'created' => $created];
     }
 }

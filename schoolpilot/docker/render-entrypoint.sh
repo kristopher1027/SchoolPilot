@@ -43,6 +43,7 @@ fi
 php artisan config:cache
 php artisan storage:link --force
 php artisan migrate --database=central_sqlite --force
+php artisan schoolpilot:tenants-migrate
 
 if [ "$DEMO_MODE" = "true" ] || [ "$DEMO_MODE" = "1" ]; then
     : "${SCHOOLPILOT_DEMO_ADMIN_PASSWORD:?SCHOOLPILOT_DEMO_ADMIN_PASSWORD is required when demo mode is enabled}"

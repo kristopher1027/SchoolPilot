@@ -9,11 +9,23 @@
             <p class="text-sm text-gray-500">{{ $guardian->relationship ?: 'Parent / Guardian' }} · {{ $guardian->students->count() }} linked {{ \Illuminate\Support\Str::plural('student', $guardian->students->count()) }}</p>
         </div>
         <a href="{{ url('/school/' . request()->route('school') . '/parents/' . $guardian->id . '/edit') }}" class="rounded bg-blue-600 px-4 py-2 text-center text-white">Edit Guardian</a>
+        @if($canResendPortalInvitation)
+        <form method="POST" action="{{ url('/school/' . request()->route('school') . '/parents/' . $guardian->id . '/portal-invitation') }}">
+            @csrf
+            <button class="rounded bg-amber-600 px-4 py-2 text-center text-white">Resend portal activation</button>
+        </form>
+        @endif
     </div>
 </div>
 
 @if(session('success'))
 <div class="mb-5 rounded border-l-4 border-green-500 bg-green-50 p-4 text-green-800" role="status">{{ session('success') }}</div>
+@endif
+
+@if($errors->any())
+<div class="mb-5 rounded border-l-4 border-red-500 bg-red-50 p-4 text-red-800" role="alert">
+    <ul class="list-disc pl-5">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+</div>
 @endif
 
 <div class="mb-5 grid grid-cols-1 gap-5 md:grid-cols-2">
