@@ -456,7 +456,7 @@ class StudentLifecycleWorkflowTest extends TestCase
         Storage::fake('public');
         $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
         $csv = "admission_no,first_name,last_name,middle_name,gender,date_of_birth,section_id,class_id,date_admitted,address,blood_group,genotype,allergies,passport_image\n"
-            . "CSV-001,Ada,Okafor,,female,2012-04-10,{$sectionId},,2026-09-01,,,,passport.png\n";
+            . "CSV-001,Ada,Okafor,,female,2012-04-10,{$sectionId},,2026-09-01,,,,,passport.png\n";
         $file = $this->createStudentImportBundle($csv);
 
         $this->post('/school/student-lifecycle-test/students/import', ['file' => $file])
