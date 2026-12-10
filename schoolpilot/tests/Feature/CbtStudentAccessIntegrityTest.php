@@ -15,7 +15,7 @@ class CbtStudentAccessIntegrityTest extends TestCase
         $this->assertStringContainsString('Hash::make($pin)', $controller);
         $this->assertStringContainsString('Hash::check($data[\'pin\'], $credential->pin_hash)', $controller);
         $this->assertStringContainsString("->where('status', 'active')", $controller);
-        $this->assertStringContainsString("->where('class_id', $student->class_id)", $controller);
+        $this->assertStringContainsString("->where('class_id', \$student->class_id)", $controller);
         $this->assertStringContainsString("->where('status', 'published')", $controller);
         $this->assertStringContainsString("->get(['id', 'title', 'instructions'", $controller);
         $this->assertStringContainsString("Schema::create('cbt_student_credentials'", $migration);
