@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant\Guardian;
+use App\Models\Tenant\ParentPortalInvitation;
 use App\Models\Tenant\Student;
 use App\Models\Tenant\User;
 use App\Services\ParentPortalInvitationService;
@@ -92,6 +93,17 @@ class GuardianController extends Controller
             return back()->with('success', 'This parent portal account is already active.');
         }
 
+        $hasPendingInvitation = ParentPortalInvitation::query()
+            ->where('user_id', $guardian->user->id)
+            ->whereNull('used_at')
+            ->exists();
+
+        if (! $hasPendingInvitation) {
+            return back()->withErrors([
+                'invitation' => 'This account has no pending activation invitation. To reactivate an intentionally disabled account, update its password from the guardian edit page.',
+            ]);
+        }
+
         try {
             $invitations->send($guardian->user, $school);
         } catch (Throwable $exception) {
@@ -117,7 +129,14 @@ class GuardianController extends Controller
                 ->orderBy('first_name'),
         ]);
 
-        return view('tenant.parents.show', compact('guardian'));
+        $canResendPortalInvitation = $guardian->user
+            && ! $guardian->user->is_active
+            && ParentPortalInvitation::query()
+                ->where('user_id', $guardian->user->id)
+                ->whereNull('used_at')
+                ->exists();
+
+        return view('tenant.parents.show', compact('guardian', 'canResendPortalInvitation'));
     }
 
     public function edit(string $school, Guardian $guardian)
