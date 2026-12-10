@@ -133,6 +133,23 @@ class ResultController extends Controller
                 return null;
             }
 
+            if ($role === 'class_teacher') {
+                $studentBelongsToApprovalClass = $approval->class_id
+                    && Student::on('tenant_sqlite')
+                        ->whereKey($validated['student_id'])
+                        ->where('class_id', $approval->class_id)
+                        ->exists();
+
+                $isAssignedClassTeacher = $studentBelongsToApprovalClass
+                    && DB::connection('tenant_sqlite')->table('class_teachers')
+                        ->where('staff_id', $staff->id)
+                        ->where('class_id', $approval->class_id)
+                        ->where('academic_session_id', $validated['session_id'])
+                        ->exists();
+
+                abort_unless($isAssignedClassTeacher, 403, 'You are not assigned as the class teacher for this student and academic session.');
+            }
+
             if ($role === 'class_teacher' && $approval->status === 'class_teacher_pending') {
                 $approval->update([
                     'status' => 'hod_pending',
