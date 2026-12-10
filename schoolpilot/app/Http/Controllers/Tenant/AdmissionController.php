@@ -163,7 +163,7 @@ class AdmissionController extends Controller
                 'changed_by' => Auth::guard('school')->id(),
             ]);
 
-            $guardianUserId = $this->linkApplicantGuardian($lockedApplication, $student);
+            $guardianLink = $this->linkApplicantGuardian($lockedApplication, $student);
 
             $lockedApplication->update([
                 'status' => 'converted',
@@ -172,7 +172,7 @@ class AdmissionController extends Controller
                 'reviewed_at' => now(),
             ]);
 
-            return ['student' => $student, 'guardian_user_id' => $guardianUserId];
+            return ['student' => $student, 'guardian_link' => $guardianLink];
         });
 
         if (! $conversion) {
@@ -180,10 +180,10 @@ class AdmissionController extends Controller
         }
 
         $message = 'Applicant enrolled as a student.';
-        if ($conversion['guardian_user_id']) {
-            $guardianUser = User::query()->find($conversion['guardian_user_id']);
+        if ($conversion['guardian_link']) {
+            $guardianUser = User::query()->find($conversion['guardian_link']['user_id']);
             $message = 'Applicant enrolled and guardian linked.';
-            if ($guardianUser && ! $guardianUser->is_active) {
+            if ($conversion['guardian_link']['created'] && $guardianUser && ! $guardianUser->is_active) {
                 try {
                     app(ParentPortalInvitationService::class)->send($guardianUser, $school);
                     $message .= ' A secure parent portal activation email has been sent.';
@@ -208,7 +208,7 @@ class AdmissionController extends Controller
      * Create or reuse the applicant's guardian and link them to the new student.
      * Newly created parent accounts stay inactive until the school sets a password.
      */
-    private function linkApplicantGuardian(AdmissionApplication $application, Student $student): ?int
+    private function linkApplicantGuardian(AdmissionApplication $application, Student $student): ?array
     {
         $email = strtolower(trim((string) $application->guardian_email));
         if ($email === '') {
@@ -226,6 +226,7 @@ class AdmissionController extends Controller
             ]);
         }
 
+        $created = false;
         if (! $user) {
             $user = User::create([
                 'name' => trim($application->guardian_name),
@@ -235,6 +236,7 @@ class AdmissionController extends Controller
                 'role' => 'parent',
                 'is_active' => false,
             ]);
+            $created = true;
         }
 
         $guardian = Guardian::firstOrCreate(
@@ -256,6 +258,6 @@ class AdmissionController extends Controller
             'updated_at' => now(),
         ]);
 
-        return (int) $user->id;
+        return ['user_id' => (int) $user->id, 'created' => $created];
     }
 }
