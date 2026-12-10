@@ -120,10 +120,10 @@ class AdmissionController extends Controller
         return back()->with('success', 'Application review saved.');
     }
 
-    public function convert(Request $request, AdmissionApplication $application)
+    public function convert(Request $request, int $application)
     {
         $conversion = DB::connection('tenant_sqlite')->transaction(function () use ($application) {
-            $lockedApplication = AdmissionApplication::query()->lockForUpdate()->findOrFail($application->id);
+            $lockedApplication = AdmissionApplication::query()->lockForUpdate()->findOrFail($application);
 
             if ($lockedApplication->status !== 'accepted' || $lockedApplication->student_id) {
                 return null;
