@@ -50,9 +50,9 @@ class ResultApprovalTransitionIntegrityTest extends TestCase
     {
         $view = file_get_contents(resource_path('views/tenant/results/class.blade.php'));
 
-        $this->assertStringContainsString("$currentRole === 'class_teacher'", $view);
-        $this->assertStringContainsString("$currentRole === 'hod'", $view);
-        $this->assertStringContainsString("$currentRole === 'dean'", $view);
+        $this->assertStringContainsString('$currentRole === \'class_teacher\'', $view);
+        $this->assertStringContainsString('$currentRole === \'hod\'', $view);
+        $this->assertStringContainsString('$currentRole === \'dean\'', $view);
         $this->assertStringContainsString("['principal', 'vice_principal', 'school_admin']", $view);
         $this->assertStringContainsString('Approve as Class Teacher', $view);
         $this->assertStringContainsString('Approve as HOD', $view);
