@@ -62,7 +62,7 @@
     const csrf = document.querySelector('input[name="_token"]').value;
     const pending = new Map();
     const save = (field) => {
-        const match = field.name.match(/^answers\\[(\\d+)\\]$/);
+        const match = field.name.match(/^answers\[(\d+)\]$/);
         if (!match || submitted) return;
         const questionId = match[1];
         status.textContent = 'Saving answer…';
