@@ -149,6 +149,22 @@ class StudentController extends Controller
         }
 
         try {
+            $totalExpandedBytes = 0;
+            for ($index = 0; $index < $archive->numFiles; $index++) {
+                $entry = $archive->statIndex($index);
+                if (! is_array($entry)) {
+                    return back()->withErrors(['file' => 'The ZIP bundle contains an unreadable entry.']);
+                }
+                $totalExpandedBytes += (int) ($entry['size'] ?? 0);
+                if ($totalExpandedBytes > 100 * 1024 * 1024) {
+                    return back()->withErrors(['file' => 'The expanded ZIP bundle exceeds the 100 MB safety limit.']);
+                }
+            }
+
+            $csvEntry = $archive->statName('students.csv');
+            if (! is_array($csvEntry) || (int) ($csvEntry['size'] ?? 0) > 2 * 1024 * 1024) {
+                return back()->withErrors(['file' => 'The ZIP bundle must contain a students.csv file no larger than 2 MB at its root.']);
+            }
             $csv = $archive->getFromName('students.csv');
             if (! is_string($csv) || $csv === '') {
                 return back()->withErrors(['file' => 'The ZIP bundle must contain a students.csv file at its root.']);
@@ -218,9 +234,14 @@ class StudentController extends Controller
                 }
 
                 $passportEntry = 'passports/' . $data['passport_image'];
-                $passportBytes = $archive->getFromName($passportEntry);
-                if (! is_string($passportBytes) || $passportBytes === '' || strlen($passportBytes) > 5 * 1024 * 1024) {
+                $passportMetadata = $archive->statName($passportEntry);
+                if (! is_array($passportMetadata) || (int) ($passportMetadata['size'] ?? 0) < 1 || (int) $passportMetadata['size'] > 5 * 1024 * 1024) {
                     $errors[] = "Row {$rowNumber}: passport image '{$data['passport_image']}' is missing or exceeds 5 MB.";
+                    continue;
+                }
+                $passportBytes = $archive->getFromName($passportEntry);
+                if (! is_string($passportBytes) || $passportBytes === '') {
+                    $errors[] = "Row {$rowNumber}: passport image '{$data['passport_image']}' could not be read.";
                     continue;
                 }
 
