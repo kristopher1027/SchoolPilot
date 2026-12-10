@@ -32,7 +32,7 @@
                             @if($assessment->starts_at) Opens {{ $assessment->starts_at->format('d M Y, h:i A') }} @else Available now @endif
                             @if($assessment->ends_at) · Closes {{ $assessment->ends_at->format('d M Y, h:i A') }} @endif
                         </p>
-                        <p class="mt-3 text-xs text-amber-700">Exam-taking will be enabled in the next CBT stage.</p>
+                        <a href="{{ url('/school/' . $school . '/cbt/student/' . $assessment->id) }}" class="mt-4 inline-flex rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white">Start / resume examination</a>
                     </article>
                 @empty
                     <div class="rounded-xl bg-white p-6 text-center text-sm text-slate-500 shadow">There are no examinations available for your class right now.</div>
