@@ -120,7 +120,7 @@ class AdmissionController extends Controller
         return back()->with('success', 'Application review saved.');
     }
 
-    public function convert(Request $request, int $application)
+    public function convert(Request $request, string $school, int $application)
     {
         $conversion = DB::connection('tenant_sqlite')->transaction(function () use ($application) {
             $lockedApplication = AdmissionApplication::query()->lockForUpdate()->findOrFail($application);
@@ -180,7 +180,7 @@ class AdmissionController extends Controller
             ? 'Applicant enrolled and guardian linked. Set a portal password from the parent record to enable parent access.'
             : 'Applicant enrolled as a student. Add the parent/guardian link from the student profile.';
 
-        return redirect('/school/' . $request->route('school') . '/students/' . $conversion['student']->id)
+        return redirect('/school/' . $school . '/students/' . $conversion['student']->id)
             ->with('success', $message);
     }
 
