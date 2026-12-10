@@ -203,6 +203,16 @@ class StudentController extends Controller
                 }
 
                 $values = array_slice(array_pad($values, count($headers), null), 0, count($headers));
+                // CSV cells bypass Laravel's ConvertEmptyStringsToNull middleware.
+                // Normalize blank optional cells before validating the row.
+                $values = array_map(static function ($value) {
+                    if (! is_string($value)) {
+                        return $value;
+                    }
+
+                    $value = trim($value);
+                    return $value === '' ? null : $value;
+                }, $values);
                 $row = array_combine($headers, $values);
                 $validator = Validator::make($row, [
                     'admission_no' => ['required', 'string', 'max:255'],
