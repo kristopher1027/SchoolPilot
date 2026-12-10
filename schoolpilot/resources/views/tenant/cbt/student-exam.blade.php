@@ -22,6 +22,7 @@
         @if($assessment->instructions)<p class="mt-3 text-sm text-slate-600">{{ $assessment->instructions }}</p>@endif
     </header>
 
+    <p id="save-status" class="mt-3 text-sm text-slate-500" aria-live="polite">Answers save automatically as you work.</p>
     <form id="exam-form" method="POST" action="{{ url('/school/' . $school . '/cbt/student/' . $assessment->id . '/submit') }}" class="mt-5 space-y-4">
         @csrf
         @foreach($questions as $index => $question)
@@ -57,6 +58,32 @@
     const timer = document.getElementById('exam-countdown');
     const form = document.getElementById('exam-form');
     const expiry = Number(timer.dataset.expires) * 1000;
+    const status = document.getElementById('save-status');
+    const csrf = document.querySelector('input[name="_token"]').value;
+    const pending = new Map();
+    const save = (field) => {
+        const match = field.name.match(/^answers\\[(\\d+)\\]$/);
+        if (!match || submitted) return;
+        const questionId = match[1];
+        status.textContent = 'Saving answer…';
+        const body = new URLSearchParams();
+        body.set('answer', field.value);
+        fetch('{{ url('/school/' . $school . '/cbt/student/' . $assessment->id . '/questions') }}/' + questionId + '/answer', {
+            method: 'POST', credentials: 'same-origin',
+            headers: {'X-CSRF-TOKEN': csrf, 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'},
+            body: body.toString()
+        }).then(response => {
+            if (!response.ok) throw new Error('Save failed');
+            status.textContent = 'All changes saved.';
+        }).catch(() => { status.textContent = 'Could not save automatically. Keep this page open and try again.'; });
+    };
+    form.querySelectorAll('[name^="answers["]').forEach(field => {
+        field.addEventListener('change', () => save(field));
+        if (field.tagName === 'TEXTAREA') field.addEventListener('input', () => {
+            clearTimeout(pending.get(field.name));
+            pending.set(field.name, setTimeout(() => save(field), 700));
+        });
+    });
     let submitted = false;
     const tick = () => {
         const seconds = Math.max(0, Math.floor((expiry - Date.now()) / 1000));
