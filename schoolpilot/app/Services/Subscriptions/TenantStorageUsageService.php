@@ -102,7 +102,7 @@ class TenantStorageUsageService
         }
     }
 
-    public function assertCanStoreFile(string $slug, int $fileBytes, int $replacingBytes = 0, string $errorKey = 'file'): void
+    public function assertCanStoreFile(string $slug, int $fileBytes, int $replacingBytes = 0, string $errorKey = 'logo'): void
     {
         $usage = $this->forSchool($slug);
 
