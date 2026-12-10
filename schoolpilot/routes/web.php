@@ -29,6 +29,7 @@ use App\Http\Controllers\Tenant\InventoryController;
 use App\Http\Controllers\Tenant\TransportController;
 use App\Http\Controllers\Tenant\ReportController;
 use App\Http\Controllers\Tenant\ParentPortalController;
+use App\Http\Controllers\Tenant\ParentPortalActivationController;
 use App\Http\Controllers\Tenant\SchoolWebsiteController;
 use App\Http\Controllers\Tenant\SchoolSettingsController;
 use App\Http\Middleware\EnsureActiveUser;
@@ -197,6 +198,14 @@ Route::prefix('school/{school}')->group(function () {
         Route::get('/admissions/apply', [AdmissionController::class, 'apply']);
         Route::post('/admissions/apply', [AdmissionController::class, 'submitApplication'])->middleware('throttle:5,1');
 
+        Route::get('/parent-portal/activate/{token}', [ParentPortalActivationController::class, 'show'])
+            ->where('token', '[A-Za-z0-9]+')
+            ->middleware(['signed', 'throttle:10,1'])
+            ->name('school.parent-portal.activate');
+        Route::post('/parent-portal/activate/{token}', [ParentPortalActivationController::class, 'activate'])
+            ->where('token', '[A-Za-z0-9]+')
+            ->middleware(['signed', 'throttle:5,1']);
+
         // Public tenant website: all content is resolved from this school's database.
         Route::get('/website', [SchoolWebsiteController::class, 'publicHome']);
         Route::get('/website/pages/{slug}', [SchoolWebsiteController::class, 'publicPage']);
@@ -322,6 +331,7 @@ Route::prefix('school/{school}')->group(function () {
                 Route::post('/parents', [GuardianController::class, 'store']);
                 Route::get('/parents/{guardian}/edit', [GuardianController::class, 'edit'])->whereNumber('guardian');
                 Route::put('/parents/{guardian}', [GuardianController::class, 'update'])->whereNumber('guardian');
+                Route::post('/parents/{guardian}/portal-invitation', [GuardianController::class, 'resendPortalInvitation'])->whereNumber('guardian')->middleware('throttle:5,1');
             });
 
             Route::middleware(RoleMiddleware::class . ':school_admin,principal,dean')->group(function () {
