@@ -59,22 +59,32 @@ class SchoolSettingsController extends Controller
         }
 
         $now = now();
-        foreach ($validated as $key => $value) {
-            DB::connection('tenant_sqlite')->table('settings')->updateOrInsert(
-                ['key' => $key],
-                ['value' => $value === null ? null : trim($value), 'updated_at' => $now, 'created_at' => $now],
-            );
+        try {
+            DB::connection('tenant_sqlite')->transaction(function () use ($validated, $newLogoPath, $now): void {
+                foreach ($validated as $key => $value) {
+                    DB::connection('tenant_sqlite')->table('settings')->updateOrInsert(
+                        ['key' => $key],
+                        ['value' => $value === null ? null : trim($value), 'updated_at' => $now, 'created_at' => $now],
+                    );
+                }
+
+                if ($newLogoPath) {
+                    DB::connection('tenant_sqlite')->table('settings')->updateOrInsert(
+                        ['key' => 'logo_path'],
+                        ['value' => $newLogoPath, 'updated_at' => $now, 'created_at' => $now],
+                    );
+                }
+            });
+        } catch (\Throwable $exception) {
+            if ($newLogoPath) {
+                Storage::disk('public')->delete($newLogoPath);
+            }
+            throw $exception;
         }
 
-        if ($newLogoPath) {
-            DB::connection('tenant_sqlite')->table('settings')->updateOrInsert(
-                ['key' => 'logo_path'],
-                ['value' => $newLogoPath, 'updated_at' => $now, 'created_at' => $now],
-            );
-
-            if (is_string($oldLogoPath) && $oldLogoPath !== $newLogoPath && str_starts_with($oldLogoPath, 'schools/' . $schoolSlug . '/')) {
-                Storage::disk('public')->delete($oldLogoPath);
-            }
+        if ($newLogoPath && is_string($oldLogoPath) && $oldLogoPath !== $newLogoPath
+            && str_starts_with($oldLogoPath, 'schools/' . $schoolSlug . '/')) {
+            Storage::disk('public')->delete($oldLogoPath);
         }
 
         return redirect()->to('/school/' . $schoolSlug . '/settings')
