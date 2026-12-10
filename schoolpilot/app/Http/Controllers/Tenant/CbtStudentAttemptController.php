@@ -69,6 +69,10 @@ class CbtStudentAttemptController extends Controller
                 'cbt_questions.options', 'cbt_assessment_questions.position', 'cbt_assessment_questions.marks',
             ]);
 
+        if ($assessment->shuffle_questions) {
+            $questions = $questions->shuffle()->values();
+        }
+
         $answers = DB::connection('tenant_sqlite')->table('cbt_student_answers')
             ->where('cbt_student_attempt_id', $attempt->id)
             ->pluck('answer_text', 'cbt_question_id');
