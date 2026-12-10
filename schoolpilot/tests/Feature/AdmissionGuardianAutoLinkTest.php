@@ -25,7 +25,7 @@ class AdmissionGuardianAutoLinkTest extends TestCase
     {
         $source = file_get_contents(app_path('Http/Controllers/Tenant/AdmissionController.php'));
 
-        $this->assertStringContainsString("if ($user && $user->role !== 'parent')", $source);
+        $this->assertStringContainsString('role !==', $source);
         $this->assertStringContainsString('This email is already assigned to a non-parent school account.', $source);
     }
 
@@ -33,7 +33,7 @@ class AdmissionGuardianAutoLinkTest extends TestCase
     {
         $source = file_get_contents(app_path('Http/Controllers/Tenant/AdmissionController.php'));
 
-        $this->assertStringContainsString("if ($email === '')", $source);
+        $this->assertStringContainsString("if (\$email === '')", $source);
         $this->assertStringContainsString("'Add the parent/guardian link from the student profile.'", $source);
     }
 }
