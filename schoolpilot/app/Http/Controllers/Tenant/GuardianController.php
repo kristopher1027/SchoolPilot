@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant\Guardian;
 use App\Models\Tenant\Student;
 use App\Models\Tenant\User;
+use App\Services\ParentPortalInvitationService;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -60,8 +63,48 @@ class GuardianController extends Controller
             ]);
         });
 
-        return redirect('/school/' . $request->route('school') . '/parents/' . $guardian->id . '/edit')
-            ->with('success', 'Parent/guardian record created. Link the guardian to the relevant student profile.');
+        $message = 'Parent/guardian record created. Link the guardian to the relevant student profile.';
+        $school = (string) $request->route('school');
+        if (! $guardian->user->is_active) {
+            try {
+                app(ParentPortalInvitationService::class)->send($guardian->user, $school);
+                $message .= ' A secure parent portal activation email has been sent.';
+            } catch (Throwable $exception) {
+                Log::warning('Parent portal activation email could not be sent after guardian creation.', [
+                    'school' => $school,
+                    'guardian_id' => $guardian->id,
+                    'exception' => $exception->getMessage(),
+                ]);
+                $message .= ' The activation email could not be sent; you can resend it from the parent record.';
+            }
+        }
+
+        return redirect('/school/' . $school . '/parents/' . $guardian->id)
+            ->with('success', $message);
+    }
+
+    public function resendPortalInvitation(Request $request, string $school, Guardian $guardian, ParentPortalInvitationService $invitations)
+    {
+        $guardian->load('user');
+        abort_unless($guardian->user && $guardian->user->role === 'parent', 404);
+
+        if ($guardian->user->is_active) {
+            return back()->with('success', 'This parent portal account is already active.');
+        }
+
+        try {
+            $invitations->send($guardian->user, $school);
+        } catch (Throwable $exception) {
+            Log::warning('Parent portal activation invitation resend failed.', [
+                'school' => $school,
+                'guardian_id' => $guardian->id,
+                'exception' => $exception->getMessage(),
+            ]);
+
+            return back()->withErrors(['invitation' => 'The activation email could not be sent. Check the school mail configuration and try again.']);
+        }
+
+        return back()->with('success', 'A new parent portal activation email has been sent. Any previous invitation link is now invalid.');
     }
 
     public function show(string $school, Guardian $guardian)
