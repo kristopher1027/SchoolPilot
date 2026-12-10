@@ -9,7 +9,7 @@
             <p class="text-sm text-gray-500">{{ $guardian->relationship ?: 'Parent / Guardian' }} · {{ $guardian->students->count() }} linked {{ \Illuminate\Support\Str::plural('student', $guardian->students->count()) }}</p>
         </div>
         <a href="{{ url('/school/' . request()->route('school') . '/parents/' . $guardian->id . '/edit') }}" class="rounded bg-blue-600 px-4 py-2 text-center text-white">Edit Guardian</a>
-        @if($guardian->user && ! $guardian->user->is_active)
+        @if($canResendPortalInvitation)
         <form method="POST" action="{{ url('/school/' . request()->route('school') . '/parents/' . $guardian->id . '/portal-invitation') }}">
             @csrf
             <button class="rounded bg-amber-600 px-4 py-2 text-center text-white">Resend portal activation</button>
