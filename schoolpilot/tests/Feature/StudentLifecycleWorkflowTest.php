@@ -205,7 +205,7 @@ class StudentLifecycleWorkflowTest extends TestCase
         }
 
         $archive = new \ZipArchive();
-        if ($archive->open($archivePath, \ZipArchive::OVERWRITE) !== true) {
+        if ($archive->open($archivePath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
             @unlink($archivePath);
             throw new \RuntimeException('Unable to create the student import ZIP.');
         }
