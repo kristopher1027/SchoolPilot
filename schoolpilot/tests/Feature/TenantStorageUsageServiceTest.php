@@ -133,6 +133,7 @@ class TenantStorageUsageServiceTest extends TestCase
         Student::query()->create(['admission_no' => 'A-001', 'first_name' => 'Ada', 'last_name' => 'Okafor', 'status' => 'active']);
         Student::query()->create(['admission_no' => 'A-002', 'first_name' => 'Tunde', 'last_name' => 'Bello', 'status' => 'withdrawn']);
         Storage::disk('public')->put('schools/usage-test/logo.png', str_repeat('x', 128));
+        Storage::disk('public')->put('schools/usage-test/students/123/passport.webp', str_repeat('y', 64));
 
         $usage = app(TenantStorageUsageService::class)->forSchool('usage-test');
 
@@ -140,7 +141,7 @@ class TenantStorageUsageServiceTest extends TestCase
         $this->assertSame(1, $usage['students']);
         $this->assertSame(2, $usage['student_limit']);
         $this->assertGreaterThan(0, $usage['database_bytes']);
-        $this->assertSame(128, $usage['file_bytes']);
+        $this->assertSame(192, $usage['file_bytes']);
         $this->assertSame(1048576, $usage['file_quota_bytes']);
     }
 
