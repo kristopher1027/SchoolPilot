@@ -13,7 +13,7 @@ class CbtStudentAttemptIntegrityTest extends TestCase
         $routes = file_get_contents(base_path('routes/web.php'));
 
         $this->assertStringContainsString("DB::connection('tenant_sqlite')", $controller);
-        $this->assertStringContainsString("->where('class_id', $classId)", $controller);
+        $this->assertStringContainsString("->where('class_id', \$classId)", $controller);
         $this->assertStringContainsString("'expires_at' => $expiresAt", $controller);
         $this->assertStringContainsString("'status' => 'submitted'", $controller);
         $this->assertStringContainsString("['multiple_choice', 'true_false']", $controller);
