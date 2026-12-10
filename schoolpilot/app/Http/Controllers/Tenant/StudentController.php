@@ -13,6 +13,9 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Validator;
 use App\Services\Subscriptions\TenantStorageUsageService;
+use App\Services\Images\WebpImageService;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class StudentController extends Controller
 {
@@ -89,129 +92,255 @@ class StudentController extends Controller
 
     public function downloadImportTemplate()
     {
-        return response()->streamDownload(function () {
-            $output = fopen('php://output', 'w');
-            fputcsv($output, ['admission_no', 'first_name', 'last_name', 'middle_name', 'gender', 'date_of_birth', 'section_id', 'class_id', 'date_admitted', 'address', 'blood_group', 'genotype', 'allergies']);
-            fclose($output);
-        }, 'student-import-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        if (! class_exists(\ZipArchive::class)) {
+            abort(503, 'ZIP support is required to generate the student import template.');
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'schoolpilot-student-template-');
+        if ($path === false) {
+            abort(500, 'Unable to prepare the student import template.');
+        }
+
+        $archive = new \ZipArchive();
+        if ($archive->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            @unlink($path);
+            abort(500, 'Unable to create the student import template.');
+        }
+
+        $output = fopen('php://temp', 'r+');
+        fputcsv($output, [
+            'admission_no', 'first_name', 'last_name', 'middle_name', 'gender',
+            'date_of_birth', 'section_id', 'class_id', 'date_admitted', 'address',
+            'blood_group', 'genotype', 'allergies', 'passport_image',
+        ]);
+        rewind($output);
+        $archive->addFromString('students.csv', stream_get_contents($output));
+        fclose($output);
+        $archive->addFromString(
+            'README.txt',
+            "SchoolPilot student import bundle\n\n"
+            . "1. Edit students.csv and keep the passport_image column.\n"
+            . "2. Put one passport photograph per student in the passports/ folder.\n"
+            . "3. Enter each image filename in passport_image (example: ada-okafor.jpg).\n"
+            . "4. Use JPG, JPEG, PNG or WebP images, each no larger than 5 MB.\n"
+            . "5. Keep students.csv and passports/ at the ZIP root, then upload this ZIP.\n"
+            . "Each photograph is converted to optimized WebP during import.\n"
+        );
+        $archive->close();
+
+        return response()->download($path, 'student-import-template.zip', [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
     }
 
-    public function importCsv(Request $request)
+    public function importCsv(Request $request, WebpImageService $images)
     {
         $request->validate([
-            'file' => ['required', 'file', 'max:2048', 'mimes:csv,txt'],
+            'file' => ['required', 'file', 'max:51200', 'mimes:zip'],
         ]);
 
-        $handle = fopen($request->file('file')->getRealPath(), 'r');
-        if ($handle === false) {
-            return back()->withErrors(['file' => 'The uploaded CSV file could not be read.']);
+        if (! class_exists(\ZipArchive::class)) {
+            return back()->withErrors(['file' => 'ZIP support is unavailable. Please contact the platform administrator.']);
         }
 
-        $headers = fgetcsv($handle);
-        if (! is_array($headers)) {
-            fclose($handle);
-            return back()->withErrors(['file' => 'The CSV file is empty or has an invalid header.']);
+        $archive = new \ZipArchive();
+        if ($archive->open($request->file('file')->getRealPath()) !== true) {
+            return back()->withErrors(['file' => 'The ZIP bundle could not be opened.']);
         }
 
-        $headers = array_map(fn ($header) => strtolower(trim(preg_replace('/^\\xEF\\xBB\\xBF/', '', (string) $header))), $headers);
-        $requiredHeaders = ['admission_no', 'first_name', 'last_name', 'gender', 'date_of_birth', 'section_id', 'date_admitted'];
-        if (array_diff($requiredHeaders, $headers)) {
-            fclose($handle);
-            return back()->withErrors(['file' => 'Missing required columns. Download the template and keep its column names.']);
-        }
-
-        $created = 0;
-        $errors = [];
-        $seenAdmissionNumbers = [];
-        $rowNumber = 1;
-
-        while (($values = fgetcsv($handle)) !== false) {
-            $rowNumber++;
-            if (count(array_filter($values, fn ($value) => trim((string) $value) !== '')) === 0) {
-                continue;
+        try {
+            $totalExpandedBytes = 0;
+            for ($index = 0; $index < $archive->numFiles; $index++) {
+                $entry = $archive->statIndex($index);
+                if (! is_array($entry)) {
+                    return back()->withErrors(['file' => 'The ZIP bundle contains an unreadable entry.']);
+                }
+                $totalExpandedBytes += (int) ($entry['size'] ?? 0);
+                if ($totalExpandedBytes > 100 * 1024 * 1024) {
+                    return back()->withErrors(['file' => 'The expanded ZIP bundle exceeds the 100 MB safety limit.']);
+                }
             }
 
-            if ($rowNumber > 501) {
-                $errors[] = 'Import stopped: the maximum is 500 data rows per upload.';
-                break;
+            $csvEntry = $archive->statName('students.csv');
+            if (! is_array($csvEntry) || (int) ($csvEntry['size'] ?? 0) > 2 * 1024 * 1024) {
+                return back()->withErrors(['file' => 'The ZIP bundle must contain a students.csv file no larger than 2 MB at its root.']);
+            }
+            $csv = $archive->getFromName('students.csv');
+            if (! is_string($csv) || $csv === '') {
+                return back()->withErrors(['file' => 'The ZIP bundle must contain a students.csv file at its root.']);
             }
 
-            $values = array_slice(array_pad($values, count($headers), null), 0, count($headers));
-            $row = array_combine($headers, $values);
-            $validator = Validator::make($row, [
-                'admission_no' => ['required', 'string', 'max:255'],
-                'first_name' => ['required', 'string', 'max:255'],
-                'last_name' => ['required', 'string', 'max:255'],
-                'middle_name' => ['nullable', 'string', 'max:255'],
-                'gender' => ['required', Rule::in(['male', 'female'])],
-                'date_of_birth' => ['required', 'date', 'before:today'],
-                'section_id' => ['required', 'integer', 'exists:tenant_sqlite.sections,id'],
-                'class_id' => ['nullable', 'integer', 'exists:tenant_sqlite.classes,id'],
-                'date_admitted' => ['required', 'date'],
-                'address' => ['nullable', 'string', 'max:5000'],
-                'blood_group' => ['nullable', 'string', 'max:10'],
-                'genotype' => ['nullable', 'string', 'max:10'],
-                'allergies' => ['nullable', 'string', 'max:5000'],
-            ]);
-
-            if ($validator->fails()) {
-                $errors[] = "Row {$rowNumber}: " . implode(' ', $validator->errors()->all());
-                continue;
+            $handle = fopen('php://temp', 'r+');
+            fwrite($handle, $csv);
+            rewind($handle);
+            $headers = fgetcsv($handle);
+            if (! is_array($headers)) {
+                fclose($handle);
+                return back()->withErrors(['file' => 'The students.csv file is empty or has an invalid header.']);
             }
 
-            $data = $validator->validated();
-            $admissionNumber = trim($data['admission_no']);
-            if (isset($seenAdmissionNumbers[$admissionNumber]) || Student::query()->where('admission_no', $admissionNumber)->exists()) {
-                $errors[] = "Row {$rowNumber}: admission number '{$admissionNumber}' already exists.";
-                continue;
+            $headers = array_map(fn ($header) => strtolower(trim(preg_replace('/^\\xEF\\xBB\\xBF/', '', (string) $header))), $headers);
+            $requiredHeaders = ['admission_no', 'first_name', 'last_name', 'gender', 'date_of_birth', 'section_id', 'date_admitted', 'passport_image'];
+            if (array_diff($requiredHeaders, $headers)) {
+                fclose($handle);
+                return back()->withErrors(['file' => 'The CSV must include passport_image with a filename for every student.']);
             }
 
-            $data['admission_no'] = $admissionNumber;
-            $data['status'] = 'active';
+            $created = 0;
+            $errors = [];
+            $seenAdmissionNumbers = [];
+            $rowNumber = 1;
+            $schoolSlug = (string) $request->route('school');
 
-            try {
-                app(TenantStorageUsageService::class)->assertCanAddStudents((string) $request->route('school'), 1);
-            } catch (ValidationException $exception) {
-                $errors[] = "Row {$rowNumber}: " . implode(' ', $exception->errors()['student_limit'] ?? $exception->errors()['database_quota'] ?? ['The school has reached its plan limit.']);
-                continue;
-            }
-            $enrolled = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
-                if (! empty($data['class_id'])) {
-                    SchoolClass::query()->whereKey($data['class_id'])->lockForUpdate()->firstOrFail();
+            while (($values = fgetcsv($handle)) !== false) {
+                $rowNumber++;
+                if (count(array_filter($values, fn ($value) => trim((string) $value) !== '')) === 0) {
+                    continue;
+                }
+                if ($rowNumber > 501) {
+                    $errors[] = 'Import stopped: the maximum is 500 data rows per upload.';
+                    break;
                 }
 
-                if (! $this->classBelongsToSection($data)) {
-                    return false;
-                }
+                $values = array_slice(array_pad($values, count($headers), null), 0, count($headers));
+                // CSV cells bypass Laravel's ConvertEmptyStringsToNull middleware.
+                // Normalize blank optional cells before validating the row.
+                $values = array_map(static function ($value) {
+                    if (! is_string($value)) {
+                        return $value;
+                    }
 
-                $student = Student::create($data);
-                $student->enrollmentHistory()->create([
-                    'to_section_id' => $student->section_id,
-                    'to_class_id' => $student->class_id,
-                    'to_status' => $student->status,
-                    'change_type' => 'enrollment',
-                    'reason' => 'Initial enrollment via CSV import',
-                    'effective_on' => $student->date_admitted,
-                    'changed_by' => auth('school')->id(),
+                    $value = trim($value);
+                    return $value === '' ? null : $value;
+                }, $values);
+                $row = array_combine($headers, $values);
+                $validator = Validator::make($row, [
+                    'admission_no' => ['required', 'string', 'max:255'],
+                    'first_name' => ['required', 'string', 'max:255'],
+                    'last_name' => ['required', 'string', 'max:255'],
+                    'middle_name' => ['nullable', 'string', 'max:255'],
+                    'gender' => ['required', Rule::in(['male', 'female'])],
+                    'date_of_birth' => ['required', 'date', 'before:today'],
+                    'section_id' => ['required', 'integer', 'exists:tenant_sqlite.sections,id'],
+                    'class_id' => ['nullable', 'integer', 'exists:tenant_sqlite.classes,id'],
+                    'date_admitted' => ['required', 'date'],
+                    'address' => ['nullable', 'string', 'max:5000'],
+                    'blood_group' => ['nullable', 'string', 'max:10'],
+                    'genotype' => ['nullable', 'string', 'max:10'],
+                    'allergies' => ['nullable', 'string', 'max:5000'],
+                    'passport_image' => ['required', 'string', 'max:180', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*\\.(jpg|jpeg|png|webp)$/i'],
                 ]);
 
-                return true;
-            });
+                if ($validator->fails()) {
+                    $errors[] = "Row {$rowNumber}: " . implode(' ', $validator->errors()->all());
+                    continue;
+                }
 
-            if (! $enrolled) {
-                $errors[] = "Row {$rowNumber}: the selected class does not belong to the selected section.";
-                continue;
+                $data = $validator->validated();
+                $admissionNumber = trim($data['admission_no']);
+                if (isset($seenAdmissionNumbers[$admissionNumber]) || Student::query()->where('admission_no', $admissionNumber)->exists()) {
+                    $errors[] = "Row {$rowNumber}: admission number '{$admissionNumber}' already exists.";
+                    continue;
+                }
+
+                $passportEntry = 'passports/' . $data['passport_image'];
+                $passportMetadata = $archive->statName($passportEntry);
+                if (! is_array($passportMetadata) || (int) ($passportMetadata['size'] ?? 0) < 1 || (int) $passportMetadata['size'] > 5 * 1024 * 1024) {
+                    $errors[] = "Row {$rowNumber}: passport image '{$data['passport_image']}' is missing or exceeds 5 MB.";
+                    continue;
+                }
+                $passportBytes = $archive->getFromName($passportEntry);
+                if (! is_string($passportBytes) || $passportBytes === '') {
+                    $errors[] = "Row {$rowNumber}: passport image '{$data['passport_image']}' could not be read.";
+                    continue;
+                }
+
+                $temporaryImage = tempnam(sys_get_temp_dir(), 'schoolpilot-passport-');
+                if ($temporaryImage === false || file_put_contents($temporaryImage, $passportBytes) === false) {
+                    if (is_string($temporaryImage) && is_file($temporaryImage)) {
+                        @unlink($temporaryImage);
+                    }
+                    $errors[] = "Row {$rowNumber}: passport image could not be prepared.";
+                    continue;
+                }
+
+                try {
+                    $uploadedImage = new \Illuminate\Http\UploadedFile(
+                        $temporaryImage,
+                        basename($data['passport_image']),
+                        mime_content_type($temporaryImage) ?: 'application/octet-stream',
+                        UPLOAD_ERR_OK,
+                        true
+                    );
+                    $webpBytes = $images->convert($uploadedImage, 1200, 82);
+                } catch (\Throwable $exception) {
+                    @unlink($temporaryImage);
+                    $errors[] = "Row {$rowNumber}: passport image is invalid or unsupported.";
+                    continue;
+                }
+                @unlink($temporaryImage);
+
+                try {
+                    app(TenantStorageUsageService::class)->assertCanAddStudents($schoolSlug, 1);
+                    app(TenantStorageUsageService::class)->assertCanStoreFile($schoolSlug, strlen($webpBytes), 0, 'file');
+                } catch (ValidationException $exception) {
+                    $errors[] = "Row {$rowNumber}: " . implode(' ', $exception->errors()['student_limit'] ?? $exception->errors()['database_quota'] ?? $exception->errors()['file'] ?? ['The school has reached its plan limit.']);
+                    continue;
+                }
+
+                $data['admission_no'] = $admissionNumber;
+                unset($data['passport_image']);
+                $data['photo_url'] = 'schools/' . $schoolSlug . '/students/' . Str::uuid() . '/passport.webp';
+                $data['status'] = 'active';
+
+                if (! Storage::disk('public')->put($data['photo_url'], $webpBytes)) {
+                    $errors[] = "Row {$rowNumber}: passport image could not be saved.";
+                    continue;
+                }
+
+                try {
+                    $enrolled = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
+                        if (! empty($data['class_id'])) {
+                            SchoolClass::query()->whereKey($data['class_id'])->lockForUpdate()->firstOrFail();
+                        }
+                        if (! $this->classBelongsToSection($data)) {
+                            return false;
+                        }
+                        $student = Student::create($data);
+                        $student->enrollmentHistory()->create([
+                            'to_section_id' => $student->section_id,
+                            'to_class_id' => $student->class_id,
+                            'to_status' => $student->status,
+                            'change_type' => 'enrollment',
+                            'reason' => 'Initial enrollment via CSV import',
+                            'effective_on' => $student->date_admitted,
+                            'changed_by' => auth('school')->id(),
+                        ]);
+                        return true;
+                    });
+                } catch (\Throwable $exception) {
+                    Storage::disk('public')->delete($data['photo_url']);
+                    throw $exception;
+                }
+
+                if (! $enrolled) {
+                    Storage::disk('public')->delete($data['photo_url']);
+                    $errors[] = "Row {$rowNumber}: the selected class does not belong to the selected section.";
+                    continue;
+                }
+
+                $seenAdmissionNumbers[$admissionNumber] = true;
+                $created++;
             }
 
-            $seenAdmissionNumbers[$admissionNumber] = true;
-            $created++;
+            fclose($handle);
+
+            return redirect('/school/' . $schoolSlug . '/students')
+                ->with('success', "{$created} student(s) imported.")
+                ->with('import_errors', array_slice($errors, 0, 50));
+        } finally {
+            $archive->close();
         }
-
-        fclose($handle);
-
-        return redirect('/school/' . $request->route('school') . '/students')
-            ->with('success', "{$created} student(s) imported.")
-            ->with('import_errors', array_slice($errors, 0, 50));
     }
 
     public function create()
@@ -222,9 +351,20 @@ class StudentController extends Controller
         return view('tenant.students.create', compact('sections', 'classes'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, WebpImageService $images)
     {
         $data = $this->validatedStudentData($request);
+        $request->validate([
+            'passport' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+        $schoolSlug = (string) $request->route('school');
+        $webpBytes = $images->convert($request->file('passport'), 1200, 82);
+        app(TenantStorageUsageService::class)->assertCanStoreFile($schoolSlug, strlen($webpBytes), 0, 'passport');
+        $photoPath = 'schools/' . $schoolSlug . '/students/' . Str::uuid() . '/passport.webp';
+        if (! Storage::disk('public')->put($photoPath, $webpBytes)) {
+            return back()->withInput()->withErrors(['passport' => 'The passport photograph could not be saved. Please try again.']);
+        }
+        $data['photo_url'] = $photoPath;
         $data['status'] = 'active';
 
         try {
@@ -255,7 +395,11 @@ class StudentController extends Controller
                 return $student;
             });
         } catch (ValidationException $exception) {
+            Storage::disk('public')->delete($photoPath);
             return back()->withErrors($exception->errors())->withInput();
+        } catch (\Throwable $exception) {
+            Storage::disk('public')->delete($photoPath);
+            throw $exception;
         }
 
         return redirect('/school/' . $request->route('school') . '/students/' . $student->id)
@@ -286,10 +430,43 @@ class StudentController extends Controller
         return view('tenant.students.edit', compact('student'));
     }
 
-    public function update(Request $request, string $school, Student $student)
+    public function update(Request $request, string $school, Student $student, WebpImageService $images)
     {
         $data = $this->validatedStudentData($request, $student);
-        $student->update($data);
+        $oldPhotoPath = $student->photo_url;
+        $newPhotoPath = null;
+
+        if ($request->hasFile('passport')) {
+            $request->validate([
+                'passport' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            ]);
+            $webpBytes = $images->convert($request->file('passport'), 1200, 82);
+            $replacingBytes = is_string($oldPhotoPath)
+                && str_starts_with($oldPhotoPath, 'schools/' . $school . '/students/')
+                && Storage::disk('public')->exists($oldPhotoPath)
+                    ? (int) Storage::disk('public')->size($oldPhotoPath)
+                    : 0;
+            app(TenantStorageUsageService::class)->assertCanStoreFile($school, strlen($webpBytes), $replacingBytes, 'passport');
+            $newPhotoPath = 'schools/' . $school . '/students/' . Str::uuid() . '/passport.webp';
+            if (! Storage::disk('public')->put($newPhotoPath, $webpBytes)) {
+                return back()->withInput()->withErrors(['passport' => 'The passport photograph could not be saved. Please try again.']);
+            }
+            $data['photo_url'] = $newPhotoPath;
+        }
+
+        try {
+            $student->update($data);
+        } catch (\Throwable $exception) {
+            if ($newPhotoPath) {
+                Storage::disk('public')->delete($newPhotoPath);
+            }
+            throw $exception;
+        }
+
+        if ($newPhotoPath && is_string($oldPhotoPath)
+            && str_starts_with($oldPhotoPath, 'schools/' . $school . '/students/')) {
+            Storage::disk('public')->delete($oldPhotoPath);
+        }
 
         return redirect('/school/' . $request->route('school') . '/students/' . $student->id)
             ->with('success', 'Student personal record updated successfully.');
@@ -398,6 +575,7 @@ class StudentController extends Controller
     private function validatedStudentData(Request $request, ?Student $student = null): array
     {
         $rules = [
+            'passport' => ['sometimes', 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
