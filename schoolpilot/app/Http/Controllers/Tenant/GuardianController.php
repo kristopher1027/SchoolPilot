@@ -64,21 +64,8 @@ class GuardianController extends Controller
             ]);
         });
 
-        $message = 'Parent/guardian record created. Link the guardian to the relevant student profile.';
         $school = (string) $request->route('school');
-        if (! $guardian->user->is_active) {
-            try {
-                app(ParentPortalInvitationService::class)->send($guardian->user, $school);
-                $message .= ' A secure parent portal activation email has been sent.';
-            } catch (Throwable $exception) {
-                Log::warning('Parent portal activation email could not be sent after guardian creation.', [
-                    'school' => $school,
-                    'guardian_id' => $guardian->id,
-                    'exception' => $exception->getMessage(),
-                ]);
-                $message .= ' The activation email could not be sent; you can resend it from the parent record.';
-            }
-        }
+        $message = 'Parent/guardian record created. Link the guardian to the relevant student profile, then set a portal password to enable parent access.';
 
         return redirect('/school/' . $school . '/parents/' . $guardian->id)
             ->with('success', $message);
