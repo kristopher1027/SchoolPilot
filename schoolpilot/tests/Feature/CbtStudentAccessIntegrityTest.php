@@ -12,12 +12,18 @@ class CbtStudentAccessIntegrityTest extends TestCase
         $migration = file_get_contents(database_path('migrations/tenant/2026_12_10_000002_create_cbt_student_credentials_table.php'));
         $routes = file_get_contents(base_path('routes/web.php'));
 
-        $this->assertStringContainsString("Hash::make($pin)", $controller);
-        $this->assertStringContainsString("Hash::check($data['pin'], $credential->pin_hash)", $controller);
-        $this->assertStringContainsString("->where('status', 'active')", $controller);
-        $this->assertStringContainsString("->where('class_id', $student->class_id)", $controller);
-        $this->assertStringContainsString("->where('status', 'published')", $controller);
-        $this->assertStringContainsString("->get(['id', 'title', 'instructions'", $controller);
+        $expectedControllerFragments = <<<'CODE'
+Hash::make($pin)
+Hash::check($data['pin'], $credential->pin_hash)
+->where('status', 'active')
+->where('class_id', $student->class_id)
+->where('status', 'published')
+->get(['id', 'title', 'instructions'
+CODE;
+        foreach (explode("\n", $expectedControllerFragments) as $fragment) {
+            $this->assertStringContainsString($fragment, $controller);
+        }
+
         $this->assertStringContainsString("Schema::create('cbt_student_credentials'", $migration);
         $this->assertStringContainsString("->unique()->constrained('students')->cascadeOnDelete()", $migration);
         $this->assertStringContainsString("cbt/student-login", $routes);
