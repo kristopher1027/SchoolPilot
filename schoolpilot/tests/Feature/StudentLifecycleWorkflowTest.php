@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Mail\ParentPortalInvitationMail;
 use App\Models\Tenant\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\UploadedFile;
@@ -41,6 +44,7 @@ class StudentLifecycleWorkflowTest extends TestCase
         $this->previousTenantDirectory = (string) config('tenancy.database.sqlite.path');
         Config::set('tenancy.database.sqlite.path', $this->tenantDirectory);
         Config::set('session.driver', 'array');
+        Mail::fake();
         Config::set('database.connections.central_sqlite.database', ':memory:');
         DB::purge('central_sqlite');
 
@@ -102,6 +106,20 @@ class StudentLifecycleWorkflowTest extends TestCase
             $table->string('blood_group')->nullable();
             $table->string('genotype')->nullable();
             $table->text('allergies')->nullable();
+            $table->timestamps();
+        });
+        Schema::connection('tenant_sqlite')->create('settings', function (Blueprint $table): void {
+            $table->id();
+            $table->string('key')->unique();
+            $table->text('value')->nullable();
+            $table->timestamps();
+        });
+        Schema::connection('tenant_sqlite')->create('parent_portal_invitations', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->string('token_hash', 64)->unique();
+            $table->timestamp('expires_at');
+            $table->timestamp('used_at')->nullable();
             $table->timestamps();
         });
         Schema::connection('tenant_sqlite')->create('parents', function (Blueprint $table): void {
@@ -695,7 +713,7 @@ class StudentLifecycleWorkflowTest extends TestCase
         $this->post('/school/student-lifecycle-test/admissions/' . $applicationId . '/convert')
             ->assertRedirect()
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('success', 'Applicant enrolled and guardian linked. Set a portal password from the parent record to enable parent access.');
+            ->assertSessionHas('success', 'Applicant enrolled and guardian linked. A secure parent portal activation email has been sent.');
 
         $student = DB::connection('tenant_sqlite')->table('students')->where('first_name', 'Chika')->first();
         $parentUser = DB::connection('tenant_sqlite')->table('users')->where('email', 'ada@example.test')->first();
@@ -706,6 +724,11 @@ class StudentLifecycleWorkflowTest extends TestCase
         $this->assertSame('parent', $parentUser->role);
         $this->assertSame(0, (int) $parentUser->is_active);
         $this->assertNotNull($guardian);
+        $this->assertDatabaseHas('parent_portal_invitations', [
+            'user_id' => $parentUser->id,
+            'used_at' => null,
+        ], 'tenant_sqlite');
+        Mail::assertSent(ParentPortalInvitationMail::class, fn (ParentPortalInvitationMail $mail): bool => $mail->hasTo('ada@example.test'));
         $this->assertDatabaseHas('student_parents', [
             'student_id' => $student->id,
             'parent_id' => $guardian->id,
@@ -800,6 +823,88 @@ class StudentLifecycleWorkflowTest extends TestCase
             'id' => $applicationId,
             'status' => 'converted',
         ], 'tenant_sqlite');
+    }
+
+
+    public function test_parent_activation_uses_signed_single_use_invitation_and_sets_password(): void
+    {
+        $userId = DB::connection('tenant_sqlite')->table('users')->insertGetId([
+            'name' => 'Ada Okafor',
+            'email' => 'ada@example.test',
+            'phone' => '08030000000',
+            'password' => Hash::make('Random-Unusable-Password'),
+            'role' => 'parent',
+            'is_active' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $token = str_repeat('a', 64);
+        DB::connection('tenant_sqlite')->table('parent_portal_invitations')->insert([
+            'user_id' => $userId,
+            'token_hash' => hash('sha256', $token),
+            'expires_at' => now()->addHour(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $url = URL::temporarySignedRoute(
+            'school.parent-portal.activate',
+            now()->addHour(),
+            ['school' => 'student-lifecycle-test', 'token' => $token],
+        );
+        $path = parse_url($url, PHP_URL_PATH) . '?' . parse_url($url, PHP_URL_QUERY);
+
+        $this->get($path)->assertOk()->assertSee('Activate your parent portal');
+        $this->post($path, [
+            'password' => 'New-Secure-Parent-Password-2026',
+            'password_confirmation' => 'New-Secure-Parent-Password-2026',
+        ])->assertRedirect('/login')
+          ->assertSessionHas('status', 'Your parent portal is now active. Sign in with your email and new password.');
+
+        $this->assertDatabaseHas('users', ['id' => $userId, 'is_active' => 1], 'tenant_sqlite');
+        $this->assertTrue(Hash::check('New-Secure-Parent-Password-2026', DB::connection('tenant_sqlite')->table('users')->where('id', $userId)->value('password')));
+        $this->assertDatabaseHas('parent_portal_invitations', [
+            'user_id' => $userId,
+            'used_at' => now(),
+        ], 'tenant_sqlite');
+
+        $this->get($path)->assertStatus(410);
+    }
+
+    public function test_parent_activation_rejects_expired_and_invalid_signed_invitations(): void
+    {
+        $userId = DB::connection('tenant_sqlite')->table('users')->insertGetId([
+            'name' => 'Ada Okafor',
+            'email' => 'expired@example.test',
+            'password' => Hash::make('Random-Unusable-Password'),
+            'role' => 'parent',
+            'is_active' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $token = str_repeat('b', 64);
+        DB::connection('tenant_sqlite')->table('parent_portal_invitations')->insert([
+            'user_id' => $userId,
+            'token_hash' => hash('sha256', $token),
+            'expires_at' => now()->subMinute(),
+            'created_at' => now()->subHours(2),
+            'updated_at' => now()->subHours(2),
+        ]);
+
+        $url = URL::temporarySignedRoute(
+            'school.parent-portal.activate',
+            now()->addHour(),
+            ['school' => 'student-lifecycle-test', 'token' => $token],
+        );
+        $path = parse_url($url, PHP_URL_PATH) . '?' . parse_url($url, PHP_URL_QUERY);
+
+        $this->get($path)->assertStatus(410);
+        $this->post($path, [
+            'password' => 'New-Secure-Parent-Password-2026',
+            'password_confirmation' => 'New-Secure-Parent-Password-2026',
+        ])->assertStatus(410);
+
+        $this->assertDatabaseHas('users', ['id' => $userId, 'is_active' => 0], 'tenant_sqlite');
     }
 
 
