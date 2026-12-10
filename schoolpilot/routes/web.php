@@ -495,7 +495,7 @@ Route::prefix('school/{school}')->group(function () {
                 Route::post('/scores/submit', [ScoreController::class, 'submitForApproval']);
             });
 
-            Route::middleware(RoleMiddleware::class . ':school_admin,principal,dean,hod,class_teacher')->group(function () {
+            Route::middleware(RoleMiddleware::class . ':school_admin,principal,vice_principal,dean,hod,class_teacher')->group(function () {
                 Route::get('/results', [ResultController::class, 'index']);
                 Route::get('/results/class', [ResultController::class, 'classResults']);
                 Route::get('/results/report-card/{studentId}', [ResultController::class, 'reportCard']);

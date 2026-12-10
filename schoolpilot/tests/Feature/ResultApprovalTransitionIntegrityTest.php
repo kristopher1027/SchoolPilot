@@ -46,6 +46,40 @@ class ResultApprovalTransitionIntegrityTest extends TestCase
         $this->assertStringContainsString('whereIn(\'assessment_component_id\', $requiredComponentIds)', $method);
     }
 
+    public function test_results_page_exposes_each_existing_approval_stage_to_the_correct_role(): void
+    {
+        $view = file_get_contents(resource_path('views/tenant/results/class.blade.php'));
+
+        $this->assertStringContainsString('$currentRole === \'class_teacher\'', $view);
+        $this->assertStringContainsString('$currentRole === \'hod\'', $view);
+        $this->assertStringContainsString('$currentRole === \'dean\'', $view);
+        $this->assertStringContainsString("['principal', 'vice_principal', 'school_admin']", $view);
+        $this->assertStringContainsString('Approve as Class Teacher', $view);
+        $this->assertStringContainsString('Approve as HOD', $view);
+        $this->assertStringContainsString('Approve as Dean', $view);
+        $this->assertStringContainsString('Publish Results', $view);
+
+        $routes = file_get_contents(base_path('routes/web.php'));
+        $this->assertStringContainsString(
+            "RoleMiddleware::class . ':school_admin,principal,vice_principal,dean,hod,class_teacher'",
+            $routes
+        );
+    }
+
+    public function test_class_teacher_approval_is_scoped_to_the_assigned_class_and_session(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/ResultController.php'));
+        $approveStart = strpos($source, 'public function approve');
+        $reportCardStart = strpos($source, 'public function reportCard', $approveStart);
+        $method = substr($source, $approveStart, $reportCardStart - $approveStart);
+
+        $this->assertStringContainsString("table('class_teachers')", $method);
+        $this->assertStringContainsString('->where(\'staff_id\', $staff->id)', $method);
+        $this->assertStringContainsString('->where(\'class_id\', $approval->class_id)', $method);
+        $this->assertStringContainsString('->where(\'academic_session_id\', $validated[\'session_id\'])', $method);
+        $this->assertStringContainsString('You are not assigned as the class teacher', $method);
+    }
+
     public function test_score_entry_only_loads_active_assessment_components(): void
     {
         $source = file_get_contents(app_path('Http/Controllers/Tenant/ScoreController.php'));

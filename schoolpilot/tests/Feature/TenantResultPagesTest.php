@@ -127,12 +127,27 @@ class TenantResultPagesTest extends TestCase
             $table->boolean('is_primary')->default(false);
             $table->timestamps();
         });
+        Schema::connection('tenant_sqlite')->create('staff', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->timestamps();
+        });
+        Schema::connection('tenant_sqlite')->create('class_teachers', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('staff_id');
+            $table->unsignedBigInteger('class_id');
+            $table->unsignedBigInteger('academic_session_id');
+            $table->timestamps();
+            $table->unique(['class_id', 'academic_session_id']);
+        });
         Schema::connection('tenant_sqlite')->create('result_approvals', function (Blueprint $table): void {
             $table->id();
+            $table->unsignedBigInteger('class_id')->nullable();
             $table->unsignedBigInteger('student_id');
             $table->unsignedBigInteger('term_id');
             $table->unsignedBigInteger('academic_session_id');
             $table->string('status');
+            $table->unsignedBigInteger('class_teacher_approved_by')->nullable();
             $table->timestamps();
         });
 
@@ -299,6 +314,122 @@ class TenantResultPagesTest extends TestCase
         ]);
 
         return [$parentUserId, $ownStudentId, $otherStudentId, $termId, $sessionId];
+    }
+
+    public function test_unassigned_class_teacher_cannot_approve_another_class_results(): void
+    {
+        [$userId, $staffId, $classId, $sessionId, $termId, $studentId] = $this->createClassTeacherApprovalFixture();
+
+        $this->actingAs(User::query()->findOrFail($userId), 'school')
+            ->withSession(['_school_authenticated_slug' => 'results-test'])
+            ->post('/school/results-test/results/approve', [
+                'student_id' => $studentId,
+                'term_id' => $termId,
+                'session_id' => $sessionId,
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('result_approvals', [
+            'student_id' => $studentId,
+            'status' => 'class_teacher_pending',
+        ], 'tenant_sqlite');
+    }
+
+    public function test_assigned_class_teacher_can_approve_their_class_results(): void
+    {
+        [$userId, $staffId, $classId, $sessionId, $termId, $studentId] = $this->createClassTeacherApprovalFixture();
+
+        DB::connection('tenant_sqlite')->table('class_teachers')->insert([
+            'staff_id' => $staffId,
+            'class_id' => $classId,
+            'academic_session_id' => $sessionId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs(User::query()->findOrFail($userId), 'school')
+            ->withSession(['_school_authenticated_slug' => 'results-test'])
+            ->post('/school/results-test/results/approve', [
+                'student_id' => $studentId,
+                'term_id' => $termId,
+                'session_id' => $sessionId,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Approved as Class Teacher. Sent to HOD.');
+
+        $this->assertDatabaseHas('result_approvals', [
+            'student_id' => $studentId,
+            'class_id' => $classId,
+            'status' => 'hod_pending',
+            'class_teacher_approved_by' => $staffId,
+        ], 'tenant_sqlite');
+    }
+
+    private function createClassTeacherApprovalFixture(): array
+    {
+        $now = now();
+        $userId = DB::connection('tenant_sqlite')->table('users')->insertGetId([
+            'name' => 'Assigned Class Teacher',
+            'email' => 'class-teacher-' . bin2hex(random_bytes(4)) . '@example.test',
+            'password' => Hash::make('Secure-Test-Password-2026'),
+            'role' => 'class_teacher',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $staffId = DB::connection('tenant_sqlite')->table('staff')->insertGetId([
+            'user_id' => $userId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $sessionId = DB::connection('tenant_sqlite')->table('academic_sessions')->insertGetId([
+            'name' => '2026/2027',
+            'start_date' => '2026-09-01',
+            'end_date' => '2027-07-31',
+            'is_current' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $termId = DB::connection('tenant_sqlite')->table('terms')->insertGetId([
+            'academic_session_id' => $sessionId,
+            'name' => 'First Term',
+            'start_date' => '2026-09-01',
+            'end_date' => '2026-12-18',
+            'is_current' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $sectionId = DB::connection('tenant_sqlite')->table('sections')->insertGetId([
+            'name' => 'Primary',
+            'code' => 'PRI-' . bin2hex(random_bytes(2)),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $classId = DB::connection('tenant_sqlite')->table('classes')->insertGetId([
+            'section_id' => $sectionId,
+            'name' => 'Primary 1',
+            'level' => 1,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $studentId = DB::connection('tenant_sqlite')->table('students')->insertGetId([
+            'class_id' => $classId,
+            'first_name' => 'Test',
+            'last_name' => 'Student',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::connection('tenant_sqlite')->table('result_approvals')->insert([
+            'class_id' => $classId,
+            'student_id' => $studentId,
+            'term_id' => $termId,
+            'academic_session_id' => $sessionId,
+            'status' => 'class_teacher_pending',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        return [$userId, $staffId, $classId, $sessionId, $termId, $studentId];
     }
 
     public function test_results_page_uses_the_active_tenant_url_and_school_profile(): void

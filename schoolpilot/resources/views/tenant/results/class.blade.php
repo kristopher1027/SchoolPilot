@@ -2,7 +2,7 @@
 
 @section('content')
     @php($schoolBase = '/school/' . request()->route('school'))
-    @php($schoolBase = '/school/' . request()->route('school'))
+    @php($currentRole = Auth::guard('school')->user()?->role)
     <div class="mb-6 flex justify-between items-center">
         <div>
             <h3 class="text-2xl font-bold text-gray-800">Result Sheet: {{ $class->name }}</h3>
@@ -48,12 +48,28 @@
                             @if($approval)
                                 <span class="bg-yellow-100 text-yellow-800 px-2 py-1 rounded text-xs uppercase">{{ str_replace('_', ' ', $approval->status) }}</span>
                                 <br>
-                                @if(Auth::user()->role === 'class_teacher' && $approval->status === 'class_teacher_pending')
+                                @php
+                                    $canApprove = (
+                                        ($currentRole === 'class_teacher' && $approval->status === 'class_teacher_pending')
+                                        || ($currentRole === 'hod' && $approval->status === 'hod_pending')
+                                        || ($currentRole === 'dean' && $approval->status === 'dean_pending')
+                                        || (in_array($currentRole, ['principal', 'vice_principal', 'school_admin'], true)
+                                            && in_array($approval->status, ['principal_pending', 'dean_pending', 'hod_pending'], true))
+                                    );
+                                    $approvalActionLabel = match ($currentRole) {
+                                        'class_teacher' => 'Approve as Class Teacher',
+                                        'hod' => 'Approve as HOD',
+                                        'dean' => 'Approve as Dean',
+                                        'principal', 'vice_principal', 'school_admin' => 'Publish Results',
+                                        default => 'Approve',
+                                    };
+                                @endphp
+                                @if($canApprove)
                                     <form method="POST" action="{{ $schoolBase }}/results/approve" class="mt-2 inline">@csrf
                                         <input type="hidden" name="student_id" value="{{ $res['student']->id }}">
                                         <input type="hidden" name="term_id" value="{{ $termId }}">
                                         <input type="hidden" name="session_id" value="{{ $sessionId }}">
-                                        <button type="submit" class="bg-green-600 text-white px-2 py-1 rounded text-xs">Approve</button>
+                                        <button type="submit" class="bg-green-600 text-white px-2 py-1 rounded text-xs">{{ $approvalActionLabel }}</button>
                                     </form>
                                 @endif
                             @endif
