@@ -70,7 +70,18 @@ class CbtStudentAccessController extends Controller
             ->orderBy('title')
             ->get(['id', 'title', 'instructions', 'subject_id', 'academic_session_id', 'term_id', 'duration_minutes', 'starts_at', 'ends_at']);
 
-        return view('tenant.cbt.student-dashboard', compact('student', 'assessments', 'school'));
+        $attempts = DB::connection('tenant_sqlite')->table('cbt_student_attempts')
+            ->join('cbt_assessments', 'cbt_assessments.id', '=', 'cbt_student_attempts.cbt_assessment_id')
+            ->where('cbt_student_attempts.student_id', $student->id)
+            ->orderByDesc('cbt_student_attempts.submitted_at')
+            ->get([
+                'cbt_student_attempts.id', 'cbt_student_attempts.status', 'cbt_student_attempts.score',
+                'cbt_student_attempts.total_marks', 'cbt_student_attempts.submitted_at',
+                'cbt_student_attempts.requires_manual_marking', 'cbt_student_attempts.graded_at',
+                'cbt_assessments.title', 'cbt_assessments.show_results',
+            ]);
+
+        return view('tenant.cbt.student-dashboard', compact('student', 'assessments', 'attempts', 'school'));
     }
 
     public function logout(Request $request, string $school): RedirectResponse

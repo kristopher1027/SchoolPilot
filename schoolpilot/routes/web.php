@@ -16,6 +16,7 @@ use App\Http\Controllers\Tenant\AcademicController;
 use App\Http\Controllers\Tenant\ScoreController;
 use App\Http\Controllers\Tenant\CbtController;
 use App\Http\Controllers\Tenant\CbtStudentAccessController;
+use App\Http\Controllers\Tenant\CbtStudentAttemptController;
 use App\Http\Controllers\Tenant\ResultController;
 use App\Http\Controllers\Tenant\TeacherController;
 use App\Http\Controllers\Tenant\AssignmentController;
@@ -210,6 +211,9 @@ Route::prefix('school/{school}')->group(function () {
         Route::get('/cbt/student-login', [CbtStudentAccessController::class, 'showLogin'])->middleware('throttle:20,1');
         Route::post('/cbt/student-login', [CbtStudentAccessController::class, 'login'])->middleware('throttle:5,1');
         Route::get('/cbt/student', [CbtStudentAccessController::class, 'dashboard']);
+        Route::get('/cbt/student/{assessment}', [CbtStudentAttemptController::class, 'show'])->whereNumber('assessment');
+        Route::post('/cbt/student/{assessment}/questions/{question}/answer', [CbtStudentAttemptController::class, 'saveAnswer'])->whereNumber('assessment')->whereNumber('question')->middleware('throttle:120,1');
+        Route::post('/cbt/student/{assessment}/submit', [CbtStudentAttemptController::class, 'submit'])->whereNumber('assessment')->middleware('throttle:10,1');
         Route::post('/cbt/student-logout', [CbtStudentAccessController::class, 'logout']);
 
         // Public tenant website: all content is resolved from this school's database.
