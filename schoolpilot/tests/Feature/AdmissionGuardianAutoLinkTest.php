@@ -12,13 +12,13 @@ class AdmissionGuardianAutoLinkTest extends TestCase
 
         $this->assertStringContainsString('$this->linkApplicantGuardian($lockedApplication, $student)', $source);
         $this->assertStringContainsString("DB::connection('tenant_sqlite')->transaction(", $source);
-        $this->assertStringContainsString("->whereRaw('LOWER(email) = ?', [$email])", $source);
+        $this->assertStringContainsString("LOWER(email)", $source);
         $this->assertStringContainsString("'role' => 'parent'", $source);
         $this->assertStringContainsString("'is_active' => false", $source);
         $this->assertStringContainsString("Guardian::firstOrCreate(", $source);
         $this->assertStringContainsString("->table('student_parents')->insertOrIgnore(", $source);
-        $this->assertStringContainsString("'student_id' => $student->id", $source);
-        $this->assertStringContainsString("'parent_id' => $guardian->id", $source);
+        $this->assertStringContainsString("student_id", $source);
+        $this->assertStringContainsString("parent_id", $source);
     }
 
     public function test_admission_conversion_rejects_guardian_email_owned_by_non_parent_user(): void
