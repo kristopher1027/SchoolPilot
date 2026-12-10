@@ -868,6 +868,51 @@ class StudentLifecycleWorkflowTest extends TestCase
         $this->get($url)->assertStatus(410);
     }
 
+    public function test_parent_activation_invitation_can_be_resent_and_invalidates_the_previous_link(): void
+    {
+        $userId = DB::connection('tenant_sqlite')->table('users')->insertGetId([
+            'name' => 'Ada Okafor',
+            'email' => 'resend@example.test',
+            'password' => Hash::make('Random-Unusable-Password'),
+            'role' => 'parent',
+            'is_active' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $guardianId = DB::connection('tenant_sqlite')->table('parents')->insertGetId([
+            'user_id' => $userId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $oldToken = str_repeat('c', 64);
+        DB::connection('tenant_sqlite')->table('parent_portal_invitations')->insert([
+            'user_id' => $userId,
+            'token_hash' => hash('sha256', $oldToken),
+            'expires_at' => now()->addHour(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $oldUrl = URL::temporarySignedRoute(
+            'school.parent-portal.activate',
+            now()->addHour(),
+            ['school' => 'student-lifecycle-test', 'token' => $oldToken],
+        );
+
+        $this->post('/school/student-lifecycle-test/parents/' . $guardianId . '/portal-invitation')
+            ->assertRedirect()
+            ->assertSessionHas('success', 'A new parent portal activation email has been sent. Any previous invitation link is now invalid.');
+
+        $this->assertDatabaseHas('parent_portal_invitations', [
+            'user_id' => $userId,
+            'token_hash' => hash('sha256', $oldToken),
+        ], 'tenant_sqlite');
+        $this->assertNotNull(DB::connection('tenant_sqlite')->table('parent_portal_invitations')->where('token_hash', hash('sha256', $oldToken))->value('used_at'));
+        $this->assertSame(2, DB::connection('tenant_sqlite')->table('parent_portal_invitations')->where('user_id', $userId)->count());
+        Mail::assertSent(ParentPortalInvitationMail::class, fn (ParentPortalInvitationMail $mail): bool => $mail->hasTo('resend@example.test'));
+
+        $this->get($oldUrl)->assertStatus(410);
+    }
+
     public function test_parent_activation_rejects_expired_and_invalid_signed_invitations(): void
     {
         $userId = DB::connection('tenant_sqlite')->table('users')->insertGetId([
@@ -895,8 +940,8 @@ class StudentLifecycleWorkflowTest extends TestCase
         );
         $path = parse_url($url, PHP_URL_PATH) . '?' . parse_url($url, PHP_URL_QUERY);
 
-        $this->get($path)->assertStatus(410);
-        $this->post($path, [
+        $this->get($url)->assertStatus(410);
+        $this->post($url, [
             'password' => 'New-Secure-Parent-Password-2026',
             'password_confirmation' => 'New-Secure-Parent-Password-2026',
         ])->assertStatus(410);
