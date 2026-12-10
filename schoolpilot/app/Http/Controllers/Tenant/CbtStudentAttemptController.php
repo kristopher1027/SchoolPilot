@@ -80,7 +80,7 @@ class CbtStudentAttemptController extends Controller
     {
         $student = $this->student($request, $school);
         $data = $request->validate(['answer' => ['nullable', 'string', 'max:10000']]);
-        $attempt = $this->activeAttempt($assessmentId, $questionId, $student->id);
+        $attempt = $this->activeAttempt($assessmentId, $questionId, $student->id, $student->class_id);
 
         DB::connection('tenant_sqlite')->table('cbt_student_answers')->updateOrInsert(
             ['cbt_student_attempt_id' => $attempt->id, 'cbt_question_id' => $questionId],
@@ -211,8 +211,11 @@ class CbtStudentAttemptController extends Controller
         );
     }
 
-    private function activeAttempt(int $assessmentId, int $questionId, int $studentId): object
+    private function activeAttempt(int $assessmentId, int $questionId, int $studentId, int $classId): object
     {
+        abort_unless(CbtAssessment::on('tenant_sqlite')->whereKey($assessmentId)
+            ->where('class_id', $classId)->where('status', 'published')->exists(), 404);
+
         $attempt = DB::connection('tenant_sqlite')->table('cbt_student_attempts')
             ->where('cbt_assessment_id', $assessmentId)
             ->where('student_id', $studentId)
