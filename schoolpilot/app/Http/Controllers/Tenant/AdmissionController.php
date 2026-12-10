@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant\AdmissionApplication;
+use App\Models\Tenant\Guardian;
 use App\Models\Tenant\SchoolClass;
 use App\Models\Tenant\Section;
 use App\Models\Tenant\Student;
+use App\Models\Tenant\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class AdmissionController extends Controller
@@ -118,7 +122,7 @@ class AdmissionController extends Controller
 
     public function convert(Request $request, AdmissionApplication $application)
     {
-        $student = DB::connection('tenant_sqlite')->transaction(function () use ($application) {
+        $conversion = DB::connection('tenant_sqlite')->transaction(function () use ($application) {
             $lockedApplication = AdmissionApplication::query()->lockForUpdate()->findOrFail($application->id);
 
             if ($lockedApplication->status !== 'accepted' || $lockedApplication->student_id) {
@@ -156,6 +160,8 @@ class AdmissionController extends Controller
                 'changed_by' => Auth::guard('school')->id(),
             ]);
 
+            $guardianLinked = $this->linkApplicantGuardian($lockedApplication, $student);
+
             $lockedApplication->update([
                 'status' => 'converted',
                 'student_id' => $student->id,
@@ -163,14 +169,73 @@ class AdmissionController extends Controller
                 'reviewed_at' => now(),
             ]);
 
-            return $student;
+            return ['student' => $student, 'guardian_linked' => $guardianLinked];
         });
 
-        if (! $student) {
+        if (! $conversion) {
             return back()->withErrors(['application' => 'Only accepted applications with a valid class/section and no prior enrollment can be converted.']);
         }
 
-        return redirect('/school/' . $request->route('school') . '/students/' . $student->id)
-            ->with('success', 'Applicant enrolled as a student. Add the parent/guardian link from the student profile.');
+        $message = $conversion['guardian_linked']
+            ? 'Applicant enrolled and guardian linked. Set a portal password from the parent record to enable parent access.'
+            : 'Applicant enrolled as a student. Add the parent/guardian link from the student profile.';
+
+        return redirect('/school/' . $request->route('school') . '/students/' . $conversion['student']->id)
+            ->with('success', $message);
+    }
+
+    /**
+     * Create or reuse the applicant's guardian and link them to the new student.
+     * Newly created parent accounts stay inactive until the school sets a password.
+     */
+    private function linkApplicantGuardian(AdmissionApplication $application, Student $student): bool
+    {
+        $email = strtolower(trim((string) $application->guardian_email));
+        if ($email === '') {
+            return false;
+        }
+
+        $connection = DB::connection('tenant_sqlite');
+        $user = User::query()
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->first();
+
+        if ($user && $user->role !== 'parent') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'guardian_email' => 'This email is already assigned to a non-parent school account. Use a different guardian email.',
+            ]);
+        }
+
+        if (! $user) {
+            $user = User::create([
+                'name' => trim($application->guardian_name),
+                'email' => $email,
+                'phone' => $application->guardian_phone,
+                'password' => Hash::make(Str::random(64)),
+                'role' => 'parent',
+                'is_active' => false,
+            ]);
+        }
+
+        $guardian = Guardian::firstOrCreate(
+            ['user_id' => $user->id],
+            [
+                'address' => $application->address,
+                'relationship' => 'Parent/Guardian',
+            ]
+        );
+
+        $connection->table('student_parents')->insertOrIgnore([
+            'student_id' => $student->id,
+            'parent_id' => $guardian->id,
+            'is_primary' => true,
+            'relationship' => 'Parent/Guardian',
+            'is_emergency_contact' => true,
+            'can_pickup' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return true;
     }
 }
