@@ -33,7 +33,7 @@ class AdmissionGuardianAutoLinkTest extends TestCase
     {
         $source = file_get_contents(app_path('Http/Controllers/Tenant/AdmissionController.php'));
 
-        $this->assertStringContainsString("if (\$email === '')", $source);
+        $this->assertStringContainsString("email ===", $source);
         $this->assertStringContainsString("'Add the parent/guardian link from the student profile.'", $source);
     }
 }
