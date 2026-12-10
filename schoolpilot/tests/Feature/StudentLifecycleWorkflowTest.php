@@ -162,6 +162,29 @@ class StudentLifecycleWorkflowTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::connection('tenant_sqlite')->create('admission_applications', function (Blueprint $table): void {
+            $table->id();
+            $table->string('application_no')->unique();
+            $table->string('first_name');
+            $table->string('last_name');
+            $table->string('middle_name')->nullable();
+            $table->string('gender', 10);
+            $table->date('date_of_birth');
+            $table->unsignedBigInteger('section_id');
+            $table->unsignedBigInteger('class_id')->nullable();
+            $table->string('guardian_name');
+            $table->string('guardian_email')->nullable();
+            $table->string('guardian_phone', 40);
+            $table->text('address')->nullable();
+            $table->string('previous_school')->nullable();
+            $table->string('status', 24)->default('submitted');
+            $table->text('review_notes')->nullable();
+            $table->unsignedBigInteger('reviewed_by')->nullable();
+            $table->timestamp('reviewed_at')->nullable();
+            $table->unsignedBigInteger('student_id')->nullable();
+            $table->timestamps();
+        });
+
         Config::set('database.default', 'tenant_sqlite');
         DB::setDefaultConnection('tenant_sqlite');
 
@@ -639,6 +662,143 @@ class StudentLifecycleWorkflowTest extends TestCase
             ->assertSessionHasErrors(['statuses']);
 
         $this->assertDatabaseCount('attendance_records', 0, 'tenant_sqlite');
+    }
+
+
+    private function createAdmissionApplication(int $sectionId, int $classId, ?string $guardianEmail): int
+    {
+        return DB::connection('tenant_sqlite')->table('admission_applications')->insertGetId([
+            'application_no' => 'APP-' . bin2hex(random_bytes(4)),
+            'first_name' => 'Chika',
+            'last_name' => 'Okafor',
+            'gender' => 'female',
+            'date_of_birth' => '2013-03-12',
+            'section_id' => $sectionId,
+            'class_id' => $classId,
+            'guardian_name' => 'Ada Okafor',
+            'guardian_email' => $guardianEmail,
+            'guardian_phone' => '08030000000',
+            'address' => 'Ibadan',
+            'status' => 'accepted',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    public function test_admission_conversion_creates_inactive_parent_and_links_them_to_the_enrolled_student(): void
+    {
+        $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
+        $classId = DB::table('classes')->insertGetId(['section_id' => $sectionId, 'name' => 'Primary 1', 'level' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $applicationId = $this->createAdmissionApplication($sectionId, $classId, ' ADA@EXAMPLE.TEST ');
+
+        $this->post('/school/student-lifecycle-test/admissions/' . $applicationId . '/convert')
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Applicant enrolled and guardian linked. Set a portal password from the parent record to enable parent access.');
+
+        $student = DB::connection('tenant_sqlite')->table('students')->where('first_name', 'Chika')->first();
+        $parentUser = DB::connection('tenant_sqlite')->table('users')->where('email', 'ada@example.test')->first();
+        $guardian = DB::connection('tenant_sqlite')->table('parents')->where('user_id', $parentUser->id)->first();
+
+        $this->assertNotNull($student);
+        $this->assertNotNull($parentUser);
+        $this->assertSame('parent', $parentUser->role);
+        $this->assertSame(0, (int) $parentUser->is_active);
+        $this->assertNotNull($guardian);
+        $this->assertDatabaseHas('student_parents', [
+            'student_id' => $student->id,
+            'parent_id' => $guardian->id,
+            'is_primary' => 1,
+            'relationship' => 'Parent/Guardian',
+            'is_emergency_contact' => 1,
+            'can_pickup' => 0,
+        ], 'tenant_sqlite');
+        $this->assertDatabaseHas('admission_applications', [
+            'id' => $applicationId,
+            'status' => 'converted',
+            'student_id' => $student->id,
+        ], 'tenant_sqlite');
+    }
+
+    public function test_admission_conversion_reuses_an_existing_parent_account(): void
+    {
+        $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
+        $classId = DB::table('classes')->insertGetId(['section_id' => $sectionId, 'name' => 'Primary 1', 'level' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $userId = DB::table('users')->insertGetId([
+            'name' => 'Existing Guardian',
+            'email' => 'guardian@example.test',
+            'password' => Hash::make('Secure-Test-Password-2026'),
+            'role' => 'parent',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $guardianId = DB::table('parents')->insertGetId([
+            'user_id' => $userId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $applicationId = $this->createAdmissionApplication($sectionId, $classId, 'GUARDIAN@example.test');
+
+        $this->post('/school/student-lifecycle-test/admissions/' . $applicationId . '/convert')
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, DB::connection('tenant_sqlite')->table('users')->where('email', 'guardian@example.test')->count());
+        $this->assertSame(1, DB::connection('tenant_sqlite')->table('parents')->where('id', $guardianId)->count());
+        $studentId = DB::connection('tenant_sqlite')->table('admission_applications')->where('id', $applicationId)->value('student_id');
+        $this->assertDatabaseHas('student_parents', [
+            'student_id' => $studentId,
+            'parent_id' => $guardianId,
+        ], 'tenant_sqlite');
+    }
+
+    public function test_admission_conversion_rejects_non_parent_email_and_rolls_back_enrollment(): void
+    {
+        $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
+        $classId = DB::table('classes')->insertGetId(['section_id' => $sectionId, 'name' => 'Primary 1', 'level' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('users')->insert([
+            'name' => 'School Staff',
+            'email' => 'staff@example.test',
+            'password' => Hash::make('Secure-Test-Password-2026'),
+            'role' => 'school_admin',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $applicationId = $this->createAdmissionApplication($sectionId, $classId, 'staff@example.test');
+
+        $this->from('/school/student-lifecycle-test/admissions/' . $applicationId)
+            ->post('/school/student-lifecycle-test/admissions/' . $applicationId . '/convert')
+            ->assertRedirect('/school/student-lifecycle-test/admissions/' . $applicationId)
+            ->assertSessionHasErrors(['guardian_email']);
+
+        $this->assertDatabaseCount('students', 0, 'tenant_sqlite');
+        $this->assertDatabaseCount('student_enrollment_history', 0, 'tenant_sqlite');
+        $this->assertDatabaseHas('admission_applications', [
+            'id' => $applicationId,
+            'status' => 'accepted',
+            'student_id' => null,
+        ], 'tenant_sqlite');
+    }
+
+    public function test_admission_conversion_without_guardian_email_keeps_manual_linking_available(): void
+    {
+        $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
+        $classId = DB::table('classes')->insertGetId(['section_id' => $sectionId, 'name' => 'Primary 1', 'level' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $applicationId = $this->createAdmissionApplication($sectionId, $classId, null);
+
+        $this->post('/school/student-lifecycle-test/admissions/' . $applicationId . '/convert')
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Applicant enrolled as a student. Add the parent/guardian link from the student profile.');
+
+        $this->assertDatabaseCount('parents', 0, 'tenant_sqlite');
+        $this->assertDatabaseCount('student_parents', 0, 'tenant_sqlite');
+        $this->assertDatabaseHas('admission_applications', [
+            'id' => $applicationId,
+            'status' => 'converted',
+        ], 'tenant_sqlite');
     }
 
 
