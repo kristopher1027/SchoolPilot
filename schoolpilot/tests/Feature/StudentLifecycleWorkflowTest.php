@@ -777,6 +777,39 @@ class StudentLifecycleWorkflowTest extends TestCase
         ], 'tenant_sqlite');
     }
 
+    public function test_admission_conversion_does_not_send_activation_to_an_existing_inactive_parent_account(): void
+    {
+        $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
+        $classId = DB::table('classes')->insertGetId(['section_id' => $sectionId, 'name' => 'Primary 1', 'level' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $userId = DB::table('users')->insertGetId([
+            'name' => 'Disabled Guardian',
+            'email' => 'disabled@example.test',
+            'password' => Hash::make('Random-Unusable-Password'),
+            'role' => 'parent',
+            'is_active' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $guardianId = DB::table('parents')->insertGetId([
+            'user_id' => $userId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $applicationId = $this->createAdmissionApplication($sectionId, $classId, 'DISABLED@example.test');
+
+        $this->post('/school/student-lifecycle-test/admissions/' . $applicationId . '/convert')
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Applicant enrolled and guardian linked.');
+
+        $this->assertDatabaseHas('users', ['id' => $userId, 'is_active' => 0], 'tenant_sqlite');
+        $this->assertDatabaseHas('student_parents', [
+            'student_id' => DB::connection('tenant_sqlite')->table('admission_applications')->where('id', $applicationId)->value('student_id'),
+            'parent_id' => $guardianId,
+        ], 'tenant_sqlite');
+        $this->assertDatabaseCount('parent_portal_invitations', 0, 'tenant_sqlite');
+    }
+
     public function test_admission_conversion_rejects_non_parent_email_and_rolls_back_enrollment(): void
     {
         $sectionId = DB::table('sections')->insertGetId(['name' => 'Primary', 'code' => 'PRI', 'created_at' => now(), 'updated_at' => now()]);
