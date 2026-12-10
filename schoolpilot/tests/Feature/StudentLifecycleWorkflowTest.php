@@ -65,6 +65,7 @@ class StudentLifecycleWorkflowTest extends TestCase
             $table->id();
             $table->string('name');
             $table->string('email')->unique();
+            $table->string('phone')->nullable();
             $table->string('password');
             $table->string('role');
             $table->boolean('is_active')->default(true);
