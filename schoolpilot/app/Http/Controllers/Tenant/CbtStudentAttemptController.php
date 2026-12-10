@@ -15,7 +15,8 @@ class CbtStudentAttemptController extends Controller
     public function show(Request $request, string $school, int $assessmentId): View|RedirectResponse
     {
         $student = $this->student($request, $school);
-        $assessment = $this->availableAssessment($assessmentId, $student->class_id);
+        $assessment = CbtAssessment::on('tenant_sqlite')->whereKey($assessmentId)
+            ->where('class_id', $student->class_id)->where('status', 'published')->firstOrFail();
 
         $attempt = DB::connection('tenant_sqlite')->table('cbt_student_attempts')
             ->where('cbt_assessment_id', $assessment->id)
@@ -28,6 +29,8 @@ class CbtStudentAttemptController extends Controller
         }
 
         if (! $attempt) {
+            abort_if($assessment->starts_at && now()->lt($assessment->starts_at), 403, 'This examination has not started yet.');
+            abort_if($assessment->ends_at && now()->greaterThanOrEqualTo($assessment->ends_at), 403, 'This examination is closed.');
             $attempt = DB::connection('tenant_sqlite')->transaction(function () use ($assessment, $student) {
                 $locked = CbtAssessment::on('tenant_sqlite')->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
                 abort_unless($locked->status === 'published', 404);
@@ -73,7 +76,7 @@ class CbtStudentAttemptController extends Controller
         return view('tenant.cbt.student-exam', compact('school', 'student', 'assessment', 'attempt', 'questions', 'answers'));
     }
 
-    public function saveAnswer(Request $request, string $school, int $assessmentId, int $questionId): RedirectResponse|\\Illuminate\\Http\\JsonResponse
+    public function saveAnswer(Request $request, string $school, int $assessmentId, int $questionId): RedirectResponse|\Illuminate\Http\JsonResponse
     {
         $student = $this->student($request, $school);
         $data = $request->validate(['answer' => ['nullable', 'string', 'max:10000']]);
@@ -103,7 +106,8 @@ class CbtStudentAttemptController extends Controller
             ->first();
 
         abort_unless($attempt, 404, 'Start this examination before submitting it.');
-        $this->availableAssessment($assessmentId, $student->class_id);
+        CbtAssessment::on('tenant_sqlite')->whereKey($assessmentId)
+            ->where('class_id', $student->class_id)->where('status', 'published')->firstOrFail();
         if ($attempt->status === 'submitted') {
             return redirect('/school/' . $school . '/cbt/student')->with('info', 'This examination has already been submitted.');
         }
