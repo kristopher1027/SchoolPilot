@@ -73,7 +73,7 @@ class CbtStudentAttemptController extends Controller
         return view('tenant.cbt.student-exam', compact('school', 'student', 'assessment', 'attempt', 'questions', 'answers'));
     }
 
-    public function saveAnswer(Request $request, string $school, int $assessmentId, int $questionId): RedirectResponse
+    public function saveAnswer(Request $request, string $school, int $assessmentId, int $questionId): RedirectResponse|\\Illuminate\\Http\\JsonResponse
     {
         $student = $this->student($request, $school);
         $data = $request->validate(['answer' => ['nullable', 'string', 'max:10000']]);
@@ -88,7 +88,9 @@ class CbtStudentAttemptController extends Controller
             ],
         );
 
-        return back()->with('success', 'Answer saved.');
+        return $request->expectsJson()
+            ? response()->json(['saved' => true])
+            : back()->with('success', 'Answer saved.');
     }
 
     public function submit(Request $request, string $school, int $assessmentId): RedirectResponse
@@ -101,12 +103,15 @@ class CbtStudentAttemptController extends Controller
             ->first();
 
         abort_unless($attempt, 404, 'Start this examination before submitting it.');
+        $this->availableAssessment($assessmentId, $student->class_id);
         if ($attempt->status === 'submitted') {
             return redirect('/school/' . $school . '/cbt/student')->with('info', 'This examination has already been submitted.');
         }
 
-        foreach (($data['answers'] ?? []) as $questionId => $answer) {
-            $this->storeAnswerForAttempt($attempt, (int) $questionId, $answer);
+        if (now()->lt($attempt->expires_at)) {
+            foreach (($data['answers'] ?? []) as $questionId => $answer) {
+                $this->storeAnswerForAttempt($attempt, (int) $questionId, $answer);
+            }
         }
 
         $this->finalize((int) $attempt->id);
