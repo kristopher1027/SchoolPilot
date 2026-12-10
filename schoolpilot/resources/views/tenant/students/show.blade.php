@@ -17,6 +17,27 @@
         <div class="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-6"><ul class="list-disc pl-5">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
     @endif
 
+    <section class="bg-white rounded-lg shadow p-5 mb-5">
+        <h4 class="font-semibold text-gray-800">Student CBT access</h4>
+        <p class="mt-1 text-sm text-gray-500">Generate or reset this student's six-digit exam PIN. The PIN is shown only once after generation.</p>
+        @if(session('issued_exam_pin'))
+            <div class="mt-3 rounded border border-amber-300 bg-amber-50 p-4">
+                <p class="text-sm font-semibold text-amber-900">New exam PIN — share it securely with the student</p>
+                <p class="mt-1 font-mono text-2xl tracking-widest text-amber-950">{{ session('issued_exam_pin') }}</p>
+            </div>
+        @endif
+        @if($student->status === 'active')
+            <form method="POST" action="{{ url('/school/' . request()->route('school') . '/students/' . $student->id . '/cbt-pin') }}" class="mt-3">
+                @csrf
+                <button class="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white">Generate / reset exam PIN</button>
+            </form>
+        @else
+            <p class="mt-3 text-sm text-red-600">Exam access is disabled because this student is not active.</p>
+        @endif
+        <p class="mt-3 text-xs text-gray-500">Student login: {{ url('/school/' . request()->route('school') . '/cbt/student-login') }}</p>
+    </section>
+
+
     <div class="bg-white rounded-lg shadow p-5 mb-5 flex items-center gap-5">
         @if($student->photo_url)
             <img src="{{ \\Illuminate\\Support\\Facades\\Storage::disk('public')->url($student->photo_url) }}" alt="Passport photograph of {{ $student->first_name }} {{ $student->last_name }}" class="h-36 w-28 rounded-lg object-cover">
