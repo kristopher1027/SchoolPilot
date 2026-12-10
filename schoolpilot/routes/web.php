@@ -15,6 +15,7 @@ use App\Http\Controllers\Tenant\PayrollController;
 use App\Http\Controllers\Tenant\AcademicController;
 use App\Http\Controllers\Tenant\ScoreController;
 use App\Http\Controllers\Tenant\CbtController;
+use App\Http\Controllers\Tenant\CbtStudentAccessController;
 use App\Http\Controllers\Tenant\ResultController;
 use App\Http\Controllers\Tenant\TeacherController;
 use App\Http\Controllers\Tenant\AssignmentController;
@@ -206,6 +207,11 @@ Route::prefix('school/{school}')->group(function () {
             ->where('token', '[A-Za-z0-9]+')
             ->middleware(['signed', 'throttle:5,1']);
 
+        Route::get('/cbt/student-login', [CbtStudentAccessController::class, 'showLogin'])->middleware('throttle:20,1');
+        Route::post('/cbt/student-login', [CbtStudentAccessController::class, 'login'])->middleware('throttle:5,1');
+        Route::get('/cbt/student', [CbtStudentAccessController::class, 'dashboard']);
+        Route::post('/cbt/student-logout', [CbtStudentAccessController::class, 'logout']);
+
         // Public tenant website: all content is resolved from this school's database.
         Route::get('/website', [SchoolWebsiteController::class, 'publicHome']);
         Route::get('/website/pages/{slug}', [SchoolWebsiteController::class, 'publicPage']);
@@ -314,6 +320,7 @@ Route::prefix('school/{school}')->group(function () {
 
             Route::middleware(RoleMiddleware::class . ':school_admin,principal,dean')->group(function () {
                 Route::get('/students', [StudentController::class, 'index']);
+                Route::post('/students/{student}/cbt-pin', [CbtStudentAccessController::class, 'issuePin'])->whereNumber('student')->middleware('throttle:10,1');
                 Route::get('/students/export', [StudentController::class, 'exportCsv']);
                 Route::get('/students/import/template', [StudentController::class, 'downloadImportTemplate']);
                 Route::post('/students/import', [StudentController::class, 'importCsv'])->middleware('throttle:5,1');
