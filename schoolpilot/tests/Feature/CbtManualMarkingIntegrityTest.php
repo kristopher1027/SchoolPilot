@@ -12,7 +12,7 @@ class CbtManualMarkingIntegrityTest extends TestCase
         $routes = file_get_contents(base_path('routes/web.php'));
 
         $this->assertStringContainsString("DB::connection('tenant_sqlite')", $controller);
-        $this->assertStringContainsString("'requires_manual_marking', true", $controller);
+        $this->assertStringContainsString("'cbt_student_attempts.requires_manual_marking', true", $controller);
         $this->assertStringContainsString("abort_if(\$awarded > (float) \$answer->max_marks", $controller);
         $this->assertStringContainsString("'graded_at' => now()", $controller);
         $this->assertStringContainsString("cbt/manual-marking/{attemptId}/grade", $routes);
