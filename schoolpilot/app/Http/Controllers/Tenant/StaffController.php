@@ -6,6 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant\Department;
 use App\Models\Tenant\Staff;
 use App\Models\Tenant\User;
+use App\Services\StaffActivationInvitationService;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -76,7 +80,6 @@ class StaffController extends Controller
             'address' => ['nullable', 'string', 'max:5000'],
             'department_ids' => ['sometimes', 'array'],
             'department_ids.*' => ['integer', 'distinct', 'exists:tenant_sqlite.departments,id'],
-            'password' => ['required', 'string', 'min:12', 'confirmed'],
         ]);
 
         $staff = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
@@ -84,9 +87,9 @@ class StaffController extends Controller
                 'name' => $data['name'],
                 'email' => strtolower($data['email']),
                 'phone' => $data['phone'] ?? null,
-                'password' => Hash::make($data['password']),
+                'password' => Hash::make(Str::random(64)),
                 'role' => $data['role'],
-                'is_active' => true,
+                'is_active' => false,
             ]);
 
             $staff = Staff::on('tenant_sqlite')->create([
@@ -103,8 +106,41 @@ class StaffController extends Controller
             return $staff;
         });
 
+        $staff->load('user');
+        $message = 'Staff member added.';
+        try {
+            app(StaffActivationInvitationService::class)->send($staff->user, (string) $request->route('school'));
+            $message .= ' A secure activation email has been sent.';
+        } catch (Throwable $exception) {
+            Log::warning('Staff activation email could not be sent after staff creation.', [
+                'school' => $request->route('school'),
+                'staff_user_id' => $staff->user_id,
+                'exception' => $exception->getMessage(),
+            ]);
+            $message .= ' The activation email could not be sent; resend it from the staff profile.';
+        }
+
         return redirect($this->schoolPath($request, '/staff/' . $staff->id))
-            ->with('success', 'Staff member added successfully.');
+            ->with('success', $message);
+    }
+
+    public function resendActivation(Request $request, Staff $staff)
+    {
+        $staff->setConnection('tenant_sqlite')->load('user');
+
+        try {
+            app(StaffActivationInvitationService::class)->send($staff->user, (string) $request->route('school'));
+        } catch (Throwable $exception) {
+            Log::warning('Staff activation invitation resend failed.', [
+                'school' => $request->route('school'),
+                'staff_user_id' => $staff->user_id,
+                'exception' => $exception->getMessage(),
+            ]);
+
+            return back()->withErrors(['invitation' => 'The activation email could not be sent. Please try again later.']);
+        }
+
+        return back()->with('success', 'A new secure activation email has been sent.');
     }
 
     public function show(Staff $staff)
