@@ -6,6 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant\Department;
 use App\Models\Tenant\Staff;
 use App\Models\Tenant\User;
+use App\Services\StaffActivationInvitationService;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -62,7 +66,7 @@ class StaffController extends Controller
         return view('tenant.staff.create', compact('roles', 'departments'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, StaffActivationInvitationService $invitations)
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -76,7 +80,6 @@ class StaffController extends Controller
             'address' => ['nullable', 'string', 'max:5000'],
             'department_ids' => ['sometimes', 'array'],
             'department_ids.*' => ['integer', 'distinct', 'exists:tenant_sqlite.departments,id'],
-            'password' => ['required', 'string', 'min:12', 'confirmed'],
         ]);
 
         $staff = DB::connection('tenant_sqlite')->transaction(function () use ($data) {
@@ -84,9 +87,9 @@ class StaffController extends Controller
                 'name' => $data['name'],
                 'email' => strtolower($data['email']),
                 'phone' => $data['phone'] ?? null,
-                'password' => Hash::make($data['password']),
+                'password' => Hash::make(Str::random(64)),
                 'role' => $data['role'],
-                'is_active' => true,
+                'is_active' => false,
             ]);
 
             $staff = Staff::on('tenant_sqlite')->create([
@@ -103,8 +106,46 @@ class StaffController extends Controller
             return $staff;
         });
 
-        return redirect($this->schoolPath($request, '/staff/' . $staff->id))
-            ->with('success', 'Staff member added successfully.');
+        try {
+            $invitations->send($staff->user, (string) $request->route('school'));
+
+            return redirect($this->schoolPath($request, '/staff/' . $staff->id))
+                ->with('success', 'Staff member created. A 48-hour activation email has been sent.');
+        } catch (Throwable $exception) {
+            Log::warning('Staff activation invitation delivery failed.', [
+                'school' => $request->route('school'),
+                'staff_id' => $staff->id,
+                'exception' => $exception->getMessage(),
+            ]);
+
+            return redirect($this->schoolPath($request, '/staff/' . $staff->id))
+                ->with('warning', 'Staff member created, but the activation email could not be sent. Use Resend activation after checking the mail configuration.');
+        }
+    }
+
+    public function resendActivation(Request $request, Staff $staff, StaffActivationInvitationService $invitations)
+    {
+        $staff->setConnection('tenant_sqlite')->load('user');
+
+        abort_unless($staff->user && in_array($staff->user->role, self::ROLES, true), 404);
+
+        if ($staff->user->is_active) {
+            return back()->with('success', 'This staff account is already active.');
+        }
+
+        try {
+            $invitations->send($staff->user, (string) $request->route('school'));
+        } catch (Throwable $exception) {
+            Log::warning('Staff activation invitation resend failed.', [
+                'school' => $request->route('school'),
+                'staff_id' => $staff->id,
+                'exception' => $exception->getMessage(),
+            ]);
+
+            return back()->withErrors(['invitation' => 'The activation email could not be sent. Check the school mail configuration and try again.']);
+        }
+
+        return back()->with('success', 'A new staff activation email has been sent. Previous invitation links are invalid.');
     }
 
     public function show(Staff $staff)
