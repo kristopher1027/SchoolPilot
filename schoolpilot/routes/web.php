@@ -201,7 +201,7 @@ Route::prefix('school/{school}')->group(function () {
         Route::get('/admissions/apply', [AdmissionController::class, 'apply']);
         Route::post('/admissions/apply', [AdmissionController::class, 'submitApplication'])->middleware('throttle:5,1');
 
-        Route::get('/parent-portal/activate/{token}', [ParentPortalActivationController::class, 'show'])
+        Route::get('/staff/activate/{token}', [StaffActivationController::class, 'show'])\n            ->where('token', '[A-Za-z0-9]+')\n            ->middleware(['signed', 'throttle:10,1'])\n            ->name('school.staff.activate');\n        Route::post('/staff/activate/{token}', [StaffActivationController::class, 'activate'])\n            ->where('token', '[A-Za-z0-9]+')\n            ->middleware(['signed', 'throttle:5,1']);\n\n        Route::get('/parent-portal/activate/{token}', [ParentPortalActivationController::class, 'show'])
             ->where('token', '[A-Za-z0-9]+')
             ->middleware(['signed', 'throttle:10,1'])
             ->name('school.parent-portal.activate');
@@ -373,7 +373,7 @@ Route::prefix('school/{school}')->group(function () {
                 Route::get('/staff/{staff}', [StaffController::class, 'show'])->whereNumber('staff');
                 Route::get('/staff/{staff}/edit', [StaffController::class, 'edit'])->whereNumber('staff');
                 Route::put('/staff/{staff}', [StaffController::class, 'update'])->whereNumber('staff');
-                Route::post('/staff/{staff}/status', [StaffController::class, 'toggleStatus'])->whereNumber('staff');
+                Route::post('/staff/{staff}/status', [StaffController::class, 'toggleStatus'])->whereNumber('staff');\n                Route::post('/staff/{staff}/activation-invitation', [StaffController::class, 'resendActivation'])->whereNumber('staff')->middleware('throttle:5,1');
 
                 Route::get('/academic', [AcademicController::class, 'index']);
                 Route::post('/academic/sessions', [AcademicController::class, 'storeSession']);
