@@ -32,6 +32,7 @@ use App\Http\Controllers\Tenant\TransportController;
 use App\Http\Controllers\Tenant\ReportController;
 use App\Http\Controllers\Tenant\ParentPortalController;
 use App\Http\Controllers\Tenant\ParentPortalActivationController;
+use App\Http\Controllers\Tenant\StaffActivationController;
 use App\Http\Controllers\Tenant\SchoolWebsiteController;
 use App\Http\Controllers\Tenant\SchoolSettingsController;
 use App\Http\Middleware\EnsureActiveUser;
@@ -208,6 +209,14 @@ Route::prefix('school/{school}')->group(function () {
             ->where('token', '[A-Za-z0-9]+')
             ->middleware(['signed', 'throttle:5,1']);
 
+        Route::get('/staff/activate/{token}', [StaffActivationController::class, 'show'])
+            ->where('token', '[A-Za-z0-9]+')
+            ->middleware(['signed', 'throttle:10,1'])
+            ->name('school.staff.activate');
+        Route::post('/staff/activate/{token}', [StaffActivationController::class, 'activate'])
+            ->where('token', '[A-Za-z0-9]+')
+            ->middleware(['signed', 'throttle:5,1']);
+
         Route::get('/cbt/student-login', [CbtStudentAccessController::class, 'showLogin'])->middleware('throttle:20,1');
         Route::post('/cbt/student-login', [CbtStudentAccessController::class, 'login'])->middleware('throttle:5,1');
         Route::get('/cbt/student', [CbtStudentAccessController::class, 'dashboard']);
@@ -373,6 +382,7 @@ Route::prefix('school/{school}')->group(function () {
                 Route::get('/staff/{staff}/edit', [StaffController::class, 'edit'])->whereNumber('staff');
                 Route::put('/staff/{staff}', [StaffController::class, 'update'])->whereNumber('staff');
                 Route::post('/staff/{staff}/status', [StaffController::class, 'toggleStatus'])->whereNumber('staff');
+                Route::post('/staff/{staff}/activation-invitation', [StaffController::class, 'resendActivation'])->whereNumber('staff')->middleware('throttle:5,1');
 
                 Route::get('/academic', [AcademicController::class, 'index']);
                 Route::post('/academic/sessions', [AcademicController::class, 'storeSession']);
