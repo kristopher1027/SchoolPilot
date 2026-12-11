@@ -62,7 +62,7 @@ class StaffController extends Controller
         return view('tenant.staff.create', compact('roles', 'departments'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, StaffActivationInvitationService $invitations)
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -107,7 +107,7 @@ class StaffController extends Controller
             ->with('success', 'Staff member added successfully.');
     }
 
-    public function show(Staff $staff)
+    public function resendActivation(Request $request, Staff $staff, StaffActivationInvitationService $invitations)\n    {\n        $staff->setConnection('tenant_sqlite')->load('user');\n\n        abort_unless($staff->user && in_array($staff->user->role, self::ROLES, true), 404);\n\n        if ($staff->user->is_active) {\n            return back()->with('success', 'This staff account is already active.');\n        }\n\n        try {\n            $invitations->send($staff->user, (string) $request->route('school'));\n        } catch (Throwable $exception) {\n            Log::warning('Staff activation invitation resend failed.', [\n                'school' => $request->route('school'),\n                'staff_id' => $staff->id,\n                'exception' => $exception->getMessage(),\n            ]);\n\n            return back()->withErrors(['invitation' => 'The activation email could not be sent. Check the school mail configuration and try again.']);\n        }\n\n        return back()->with('success', 'A new staff activation email has been sent. Previous invitation links are invalid.');\n    }\n\n    public function show(Staff $staff)
     {
         $staff->load(['user', 'departments']);
 
