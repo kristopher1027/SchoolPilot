@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Mail\\StaffActivationInvitationMail;
-use App\\Models\\Tenant\\StaffActivationInvitation;
-use App\\Models\\Tenant\\User;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Mail;
-use Illuminate\\Support\\Facades\\URL;
-use Illuminate\\Support\\Str;
+use App\Mail\StaffActivationInvitationMail;
+use App\Models\Tenant\StaffActivationInvitation;
+use App\Models\Tenant\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class StaffActivationInvitationService
