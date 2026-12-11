@@ -44,30 +44,8 @@
                     </select>
                 </div>
 
-                <div>
-                    <label class="block text-sm font-medium text-gray-700">Initial Password</label>
-                    <input type="password" name="password" minlength="12" autocomplete="new-password" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                    <p class="mt-1 text-xs text-gray-500">Use at least 12 characters. Share it securely and ask the staff member to change it.</p>
+                <div class="md:col-span-2 rounded bg-blue-50 p-3 text-sm text-blue-800">The staff member will receive a secure email invitation to set their own password. The account remains inactive until activation.</div>
                 </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700">Confirm Password</label>
-                    <input type="password" name="password_confirmation" minlength="12" autocomplete="new-password" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                </div>
-
-                <!-- Employment Info -->
-                <div>
-                    <label class="block text-sm font-medium text-gray-700">Staff Number</label>
-                    <input type="text" name="staff_no" value="{{ old('staff_no') }}" placeholder="e.g. GFA/STF/001" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700">Designation (Optional)</label>
-                    <input type="text" name="designation" value="{{ old('designation') }}" placeholder="e.g. Senior Physics Teacher" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700">Date Hired</label>
-                    <input type="date" name="date_hired" value="{{ old('date_hired', date('Y-m-d')) }}" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                </div>
-            </div>
 
                 <div class="md:col-span-2">
                     <label class="block text-sm font-medium text-gray-700">Qualification</label>
