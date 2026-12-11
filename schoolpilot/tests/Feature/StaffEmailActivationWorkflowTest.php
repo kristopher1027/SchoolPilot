@@ -22,11 +22,11 @@ class StaffEmailActivationWorkflowTest extends TestCase
         $service = file_get_contents(app_path('Services/StaffActivationInvitationService.php'));
         $controller = file_get_contents(app_path('Http/Controllers/Tenant/StaffActivationController.php'));
 
-        $this->assertStringContainsString("hash('sha256', $token)", $service);
+        $this->assertStringContainsString('hash(\'sha256\', $token)', $service);
         $this->assertStringContainsString("now()->addHours(48)", $service);
         $this->assertStringContainsString("whereNull('used_at')", $service);
         $this->assertStringContainsString("where('expires_at', '>', now())", $controller);
-        $this->assertStringContainsString("Hash::make($data['password'])", $controller);
+        $this->assertStringContainsString('Hash::make($data[\'password\'])', $controller);
         $this->assertStringContainsString("'is_active' => true", $controller);
         $this->assertStringContainsString("->whereNull('used_at')", $controller);
     }
