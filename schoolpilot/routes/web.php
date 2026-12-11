@@ -17,6 +17,7 @@ use App\Http\Controllers\Tenant\ScoreController;
 use App\Http\Controllers\Tenant\CbtController;
 use App\Http\Controllers\Tenant\CbtStudentAccessController;
 use App\Http\Controllers\Tenant\CbtStudentAttemptController;
+use App\Http\Controllers\Tenant\CbtManualMarkingController;
 use App\Http\Controllers\Tenant\ResultController;
 use App\Http\Controllers\Tenant\TeacherController;
 use App\Http\Controllers\Tenant\AssignmentController;
@@ -497,6 +498,9 @@ Route::prefix('school/{school}')->group(function () {
                 Route::post('/cbt/assessments', [CbtController::class, 'storeAssessment']);
                 Route::post('/cbt/assessments/{assessment}/questions', [CbtController::class, 'attachQuestion'])->whereNumber('assessment');
                 Route::post('/cbt/assessments/{assessment}/publish', [CbtController::class, 'publish'])->whereNumber('assessment');
+                Route::get('/cbt/manual-marking', [CbtManualMarkingController::class, 'index']);
+                Route::get('/cbt/manual-marking/{attemptId}', [CbtManualMarkingController::class, 'show'])->whereNumber('attemptId');
+                Route::post('/cbt/manual-marking/{attemptId}/grade', [CbtManualMarkingController::class, 'grade'])->whereNumber('attemptId')->middleware('throttle:20,1');
             });
 
             Route::middleware(RoleMiddleware::class . ':school_admin,principal,dean,hod,class_teacher,subject_teacher')->group(function () {
