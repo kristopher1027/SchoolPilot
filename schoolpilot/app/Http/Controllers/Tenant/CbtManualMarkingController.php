@@ -7,17 +7,21 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Illuminate\Support\Facades\Auth;
 
 class CbtManualMarkingController extends Controller
 {
     public function index(): View
     {
-        $attempts = DB::connection('tenant_sqlite')->table('cbt_student_attempts')
+        $query = DB::connection('tenant_sqlite')->table('cbt_student_attempts')
             ->join('cbt_assessments', 'cbt_assessments.id', '=', 'cbt_student_attempts.cbt_assessment_id')
             ->join('students', 'students.id', '=', 'cbt_student_attempts.student_id')
             ->where('cbt_student_attempts.status', 'submitted')
-            ->where('cbt_student_attempts.requires_manual_marking', true)
-            ->orderBy('cbt_student_attempts.submitted_at')
+            ->where('cbt_student_attempts.requires_manual_marking', true);
+
+        $this->scopeTeacherAssignments($query);
+
+        $attempts = $query->orderBy('cbt_student_attempts.submitted_at')
             ->get([
                 'cbt_student_attempts.id', 'cbt_student_attempts.submitted_at',
                 'cbt_student_attempts.score', 'cbt_student_attempts.total_marks',
@@ -42,6 +46,7 @@ class CbtManualMarkingController extends Controller
                 'students.first_name', 'students.last_name', 'students.admission_no',
             ]);
         abort_unless($attempt, 404);
+        $this->authorizeTeacherAssignment($attemptId);
 
         $answers = DB::connection('tenant_sqlite')->table('cbt_student_answers')
             ->join('cbt_questions', 'cbt_questions.id', '=', 'cbt_student_answers.cbt_question_id')
@@ -72,6 +77,7 @@ class CbtManualMarkingController extends Controller
             $attempt = DB::connection('tenant_sqlite')->table('cbt_student_attempts')
                 ->where('id', $attemptId)->lockForUpdate()->first();
             abort_unless($attempt && $attempt->status === 'submitted' && $attempt->requires_manual_marking, 409, 'This attempt is not awaiting manual marking.');
+            $this->authorizeTeacherAssignment($attemptId);
 
             $pending = DB::connection('tenant_sqlite')->table('cbt_student_answers')
                 ->join('cbt_assessment_questions', function ($join) use ($attempt): void {
@@ -109,5 +115,55 @@ class CbtManualMarkingController extends Controller
 
         return redirect('/school/' . request()->route('school') . '/cbt/manual-marking')
             ->with('success', 'Written answers marked. The final score has been recorded.');
+    }
+    /** Restrict teacher users to manual-marking attempts for their assigned class, subject, session and term. */
+    private function scopeTeacherAssignments($query): void
+    {
+        $user = Auth::guard('school')->user();
+        if (! $user || ! in_array($user->role, ['class_teacher', 'subject_teacher'], true)) {
+            return;
+        }
+
+        $staff = DB::connection('tenant_sqlite')->table('staff')->where('user_id', $user->id)->first();
+        if (! $staff) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
+
+        $query->whereExists(function ($assignment) use ($staff): void {
+            $assignment->selectRaw('1')
+                ->from('teacher_subjects')
+                ->join('cbt_assessments', 'cbt_assessments.id', '=', 'cbt_student_attempts.cbt_assessment_id')
+                ->where('teacher_subjects.staff_id', $staff->id)
+                ->whereColumn('teacher_subjects.class_id', 'cbt_assessments.class_id')
+                ->whereColumn('teacher_subjects.subject_id', 'cbt_assessments.subject_id')
+                ->whereColumn('teacher_subjects.academic_session_id', 'cbt_assessments.academic_session_id')
+                ->whereColumn('teacher_subjects.term_id', 'cbt_assessments.term_id');
+        });
+    }
+
+    private function authorizeTeacherAssignment(int $attemptId): void
+    {
+        $user = Auth::guard('school')->user();
+        if (! $user || ! in_array($user->role, ['class_teacher', 'subject_teacher'], true)) {
+            return;
+        }
+
+        $staffId = DB::connection('tenant_sqlite')->table('staff')->where('user_id', $user->id)->value('id');
+        abort_unless($staffId, 403);
+
+        $assigned = DB::connection('tenant_sqlite')->table('teacher_subjects')
+            ->join('cbt_assessments', function ($join): void {
+                $join->on('teacher_subjects.class_id', '=', 'cbt_assessments.class_id')
+                    ->on('teacher_subjects.subject_id', '=', 'cbt_assessments.subject_id')
+                    ->on('teacher_subjects.academic_session_id', '=', 'cbt_assessments.academic_session_id')
+                    ->on('teacher_subjects.term_id', '=', 'cbt_assessments.term_id');
+            })
+            ->join('cbt_student_attempts', 'cbt_student_attempts.cbt_assessment_id', '=', 'cbt_assessments.id')
+            ->where('teacher_subjects.staff_id', $staffId)
+            ->where('cbt_student_attempts.id', $attemptId)
+            ->exists();
+
+        abort_unless($assigned, 403, 'You are not assigned to this class and subject assessment.');
     }
 }
