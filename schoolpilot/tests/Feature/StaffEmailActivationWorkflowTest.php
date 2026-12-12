@@ -51,4 +51,13 @@ class StaffEmailActivationWorkflowTest extends TestCase
         $this->assertStringContainsString("resendActivation", $routes);
         $this->assertStringContainsString("Resend activation", $view);
     }
+    public function test_admin_status_toggle_cannot_bypass_initial_email_activation(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/Tenant/StaffController.php'));
+
+        $this->assertStringContainsString("whereNotNull('used_at')", $controller);
+        $this->assertStringContainsString('must activate their account using the email invitation', $controller);
+        $this->assertStringContainsString('hasCompletedActivation', $controller);
+    }
+
 }
