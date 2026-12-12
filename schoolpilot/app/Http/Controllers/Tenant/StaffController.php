@@ -208,16 +208,38 @@ class StaffController extends Controller
 
     public function toggleStatus(Request $request, Staff $staff)
     {
-        $staff->load('user');
+        $staff->setConnection('tenant_sqlite')->load('user');
+
+        if (! $staff->user) {
+            abort(404);
+        }
 
         if ((int) $staff->user_id === (int) $request->user('school')?->id) {
             return back()->withErrors(['status' => 'You cannot deactivate your own account.']);
         }
 
-        DB::connection('tenant_sqlite')->transaction(function () use ($staff): void { $staff->user->update(['is_active' => ! $staff->user->is_active]); });
+        // Newly invited staff must activate through their secure email link first.
+        // Only previously activated accounts may be re-enabled by an administrator.
+        if (! $staff->user->is_active) {
+            $hasCompletedActivation = DB::connection('tenant_sqlite')
+                ->table('staff_activation_invitations')
+                ->where('user_id', $staff->user_id)
+                ->whereNotNull('used_at')
+                ->exists();
+
+            if (! $hasCompletedActivation) {
+                return back()->withErrors([
+                    'status' => 'This staff member must activate their account using the email invitation before an administrator can enable it.',
+                ]);
+            }
+        }
+
+        DB::connection('tenant_sqlite')->transaction(function () use ($staff): void {
+            $staff->user->update(['is_active' => ! $staff->user->is_active]);
+        });
 
         $message = $staff->user->is_active
-            ? 'Staff account activated.'
+            ? 'Staff account reactivated.'
             : 'Staff account deactivated.';
 
         return back()->with('success', $message);
