@@ -48,7 +48,7 @@
                 @forelse($attempts->where('status', 'submitted') as $attempt)
                     <article class="rounded-xl bg-white p-5 shadow">
                         <h3 class="font-semibold text-slate-900">{{ $attempt->title }}</h3>
-                        <p class="mt-1 text-sm text-slate-500">Submitted {{ $attempt->submitted_at ? \\Illuminate\\Support\\Carbon::parse($attempt->submitted_at)->format('d M Y, h:i A') : 'recently' }}</p>
+                        <p class="mt-1 text-sm text-slate-500">Submitted {{ $attempt->submitted_at ? \Illuminate\Support\Carbon::parse($attempt->submitted_at)->format('d M Y, h:i A') : 'recently' }}</p>
                         @if($attempt->requires_manual_marking)
                             <p class="mt-2 text-sm text-amber-700">Submitted · awaiting teacher marking for written answers.</p>
                         @elseif($attempt->show_results && $attempt->graded_at)
