@@ -28,7 +28,7 @@ class CbtStudentAccessIntegrityTest extends TestCase
     {
         $view = file_get_contents(resource_path('views/tenant/cbt/student-dashboard.blade.php'));
 
-        $this->assertStringContainsString("@forelse($attempts->where('status', 'submitted') as $attempt)", $view);
+        $this->assertStringContainsString('@forelse($attempts->where(\'status\', \'submitted\') as $attempt)', $view);
         $this->assertStringContainsString('You have not submitted an examination yet.', $view);
     }
 }
