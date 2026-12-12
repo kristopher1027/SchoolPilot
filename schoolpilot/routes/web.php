@@ -507,6 +507,9 @@ Route::prefix('school/{school}')->group(function () {
                 Route::post('/cbt/assessments', [CbtController::class, 'storeAssessment']);
                 Route::post('/cbt/assessments/{assessment}/questions', [CbtController::class, 'attachQuestion'])->whereNumber('assessment');
                 Route::post('/cbt/assessments/{assessment}/publish', [CbtController::class, 'publish'])->whereNumber('assessment');
+            });
+
+            Route::middleware(RoleMiddleware::class . ':school_admin,principal,dean,hod,class_teacher,subject_teacher')->group(function () {
                 Route::get('/cbt/manual-marking', [CbtManualMarkingController::class, 'index']);
                 Route::get('/cbt/manual-marking/{attemptId}', [CbtManualMarkingController::class, 'show'])->whereNumber('attemptId');
                 Route::post('/cbt/manual-marking/{attemptId}/grade', [CbtManualMarkingController::class, 'grade'])->whereNumber('attemptId')->middleware('throttle:20,1');
