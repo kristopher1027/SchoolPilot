@@ -286,6 +286,7 @@ Route::prefix('school/{school}')->group(function () {
             Route::middleware(RoleMiddleware::class . ':parent')->group(function () {
                 Route::get('/parent-portal', [ParentPortalController::class, 'dashboard']);
                 Route::get('/parent-portal/results/{studentId}', [ResultController::class, 'reportCard'])->whereNumber('studentId');
+                Route::post('/parent-portal/announcements/read-all', [ParentPortalController::class, 'markAllAnnouncementsRead']);
                 Route::post('/parent-portal/announcements/{announcement}/read', [ParentPortalController::class, 'markAnnouncementRead'])->whereNumber('announcement');
                 Route::post('/parent-portal/notifications/read-all', [ParentPortalController::class, 'markAllNotificationsRead']);
                 Route::post('/parent-portal/notifications/{notification}/read', [ParentPortalController::class, 'markNotificationRead'])->whereNumber('notification');
