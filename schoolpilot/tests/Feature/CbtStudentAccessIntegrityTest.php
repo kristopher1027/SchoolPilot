@@ -23,4 +23,12 @@ class CbtStudentAccessIntegrityTest extends TestCase
         $this->assertStringContainsString('cbt/student-login', $routes);
         $this->assertStringContainsString('cbt/student-logout', $routes);
     }
+
+    public function test_results_empty_state_only_depends_on_submitted_attempts(): void
+    {
+        $view = file_get_contents(resource_path('views/tenant/cbt/student-dashboard.blade.php'));
+
+        $this->assertStringContainsString('@forelse($attempts->where(\'status\', \'submitted\') as $attempt)', $view);
+        $this->assertStringContainsString('You have not submitted an examination yet.', $view);
+    }
 }
