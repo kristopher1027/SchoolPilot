@@ -17,7 +17,15 @@
                 <h4 class="text-lg font-semibold text-gray-800">Notifications</h4>
                 <p class="text-sm text-gray-500">Important attendance updates for your linked children.</p>
             </div>
-            <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">{{ $unreadNotificationCount }} unread</span>
+            <div class="flex items-center gap-2">
+                <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">{{ $unreadNotificationCount }} unread</span>
+                @if($unreadNotificationCount > 0)
+                    <form method="POST" action="{{ url('/school/' . request()->route('school') . '/parent-portal/notifications/read-all') }}">
+                        @csrf
+                        <button class="rounded border border-blue-200 px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50">Mark all as read</button>
+                    </form>
+                @endif
+            </div>
         </div>
         @forelse($notifications as $notification)
             <article class="flex flex-wrap items-start justify-between gap-3 border-t py-3 first:border-0 {{ $notification->read_at ? '' : 'bg-blue-50/50' }}">
