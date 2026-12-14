@@ -24,4 +24,18 @@ class ParentPortalNotificationTenantScopeTest extends TestCase
         $this->assertStringContainsString("student_id", $source);
         $this->assertStringContainsString("user_id", $source);
     }
+
+    public function test_mark_all_notifications_read_is_scoped_to_parent_and_linked_students(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/ParentPortalController.php'));
+        $routes = file_get_contents(base_path('routes/web.php'));
+        $view = file_get_contents(resource_path('views/tenant/parent-portal/dashboard.blade.php'));
+
+        $this->assertStringContainsString('markAllNotificationsRead', $source);
+        $this->assertStringContainsString("where('user_id', \$user->id)", $source);
+        $this->assertStringContainsString("whereIn('student_id', \$studentIds)", $source);
+        $this->assertStringContainsString("whereNull('read_at')", $source);
+        $this->assertStringContainsString("parent-portal/notifications/read-all", $routes);
+        $this->assertStringContainsString('Mark all as read', $view);
+    }
 }
