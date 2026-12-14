@@ -248,4 +248,27 @@ class ParentPortalController extends Controller
             ->with('success', 'All notifications marked as read.');
     }
 
+    public function markAllAnnouncementsRead(Request $request)
+    {
+        $user = Auth::guard('school')->user();
+        abort_unless($user && $user->role === 'parent', 403);
+
+        $announcements = Announcement::query()->visibleTo($user)->get(['id']);
+        $now = now();
+        $reads = $announcements->map(fn ($announcement) => [
+            'announcement_id' => $announcement->id,
+            'user_id' => $user->id,
+            'read_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ])->all();
+
+        if ($reads !== []) {
+            DB::connection('tenant_sqlite')->table('announcement_reads')->insertOrIgnore($reads);
+        }
+
+        return redirect('/school/' . $request->route('school') . '/parent-portal')
+            ->with('success', 'All announcements marked as read.');
+    }
+
 }
