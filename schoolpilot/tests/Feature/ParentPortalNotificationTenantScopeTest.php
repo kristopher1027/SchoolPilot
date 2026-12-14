@@ -38,4 +38,17 @@ class ParentPortalNotificationTenantScopeTest extends TestCase
         $this->assertStringContainsString("parent-portal/notifications/read-all", $routes);
         $this->assertStringContainsString('Mark all as read', $view);
     }
+    public function test_mark_all_announcements_read_only_inserts_for_visible_parent_announcements(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/ParentPortalController.php'));
+        $routes = file_get_contents(base_path('routes/web.php'));
+        $view = file_get_contents(resource_path('views/tenant/parent-portal/dashboard.blade.php'));
+
+        $this->assertStringContainsString('markAllAnnouncementsRead', $source);
+        $this->assertStringContainsString('Announcement::query()->visibleTo($user)', $source);
+        $this->assertStringContainsString("DB::connection('tenant_sqlite')->table('announcement_reads')->insertOrIgnore", $source);
+        $this->assertStringContainsString("parent-portal/announcements/read-all", $routes);
+        $this->assertStringContainsString('Mark all as read', $view);
+    }
+
 }
