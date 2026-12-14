@@ -13,6 +13,7 @@ class ParentPortalNotificationTenantScopeTest extends TestCase
         $this->assertStringContainsString("DB::connection('tenant_sqlite')", $source);
         $this->assertStringContainsString("parent_notifications", $source);
         $this->assertStringContainsString("unreadNotificationCount", $source);
+        $this->assertStringContainsString("->paginate(20)", $source);
     }
 
     public function test_marking_notification_read_uses_tenant_connection_and_parent_student_scope(): void
@@ -37,5 +38,7 @@ class ParentPortalNotificationTenantScopeTest extends TestCase
         $this->assertStringContainsString("whereNull('read_at')", $source);
         $this->assertStringContainsString("parent-portal/notifications/read-all", $routes);
         $this->assertStringContainsString('Mark all as read', $view);
+        $this->assertStringContainsString('$notifications->hasPages()', $view);
+        $this->assertStringContainsString('$notifications->links()', $view);
     }
 }
