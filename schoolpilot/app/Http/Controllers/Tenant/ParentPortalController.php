@@ -45,8 +45,7 @@ class ParentPortalController extends Controller
             ->where('user_id', $user->id)
             ->whereIn('student_id', $studentIds)
             ->latest()
-            ->limit(20)
-            ->get();
+            ->paginate(20);
         $unreadNotificationCount = $tenant->table('parent_notifications')
             ->where('user_id', $user->id)
             ->whereIn('student_id', $studentIds)

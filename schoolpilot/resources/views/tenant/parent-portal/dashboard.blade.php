@@ -51,6 +51,11 @@
         @empty
             <p class="text-sm text-gray-500">You have no notifications yet.</p>
         @endforelse
+        @if($notifications->hasPages())
+            <div class="mt-4 border-t pt-4">
+                {{ $notifications->links() }}
+            </div>
+        @endif
     </div>
 
     <div class="mb-6 rounded-lg bg-white p-5 shadow">
