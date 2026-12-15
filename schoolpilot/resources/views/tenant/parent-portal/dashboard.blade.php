@@ -103,6 +103,11 @@
         @empty
             <p class="text-sm text-gray-500">There are no current announcements for parents.</p>
         @endforelse
+        @if($announcements->hasPages())
+            <div class="mt-4 border-t pt-4">
+                {{ $announcements->links() }}
+            </div>
+        @endif
     </div>
     <div class="space-y-6">
         @foreach($guardian->students as $student)

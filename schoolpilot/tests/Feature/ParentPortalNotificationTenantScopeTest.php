@@ -54,4 +54,14 @@ class ParentPortalNotificationTenantScopeTest extends TestCase
         $this->assertStringContainsString('Mark all as read', $view);
     }
 
+    public function test_parent_dashboard_announcement_history_is_paginated(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/ParentPortalController.php'));
+        $view = file_get_contents(resource_path('views/tenant/parent-portal/dashboard.blade.php'));
+
+        $this->assertStringContainsString("->paginate(10, ['*'], 'announcements_page')", $source);
+        $this->assertStringContainsString('$announcements->hasPages()', $view);
+        $this->assertStringContainsString('$announcements->links()', $view);
+    }
+
 }

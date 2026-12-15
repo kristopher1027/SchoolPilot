@@ -32,8 +32,8 @@ class ParentPortalController extends Controller
             ->visibleTo($user)
             ->with('author:id,name')
             ->latest('published_at')
-            ->limit(10)
-            ->get();
+            ->paginate(10, ['*'], 'announcements_page')
+            ->withQueryString();
 
         $announcementReads = $tenant->table('announcement_reads')
             ->where('user_id', $user->id)
