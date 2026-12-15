@@ -54,6 +54,15 @@ class ParentPortalNotificationTenantScopeTest extends TestCase
         $this->assertStringContainsString('Mark all as read', $view);
     }
 
+    public function test_parent_dashboard_limits_attendance_history_per_student_in_the_database(): void
+    {
+        $source = file_get_contents(app_path('Http/Controllers/Tenant/ParentPortalController.php'));
+
+        $this->assertStringContainsString('ROW_NUMBER() OVER (PARTITION BY student_id ORDER BY date DESC, id DESC)', $source);
+        $this->assertStringContainsString("->where('attendance_rank', '<=', 5)", $source);
+        $this->assertStringNotContainsString("->whereIn('student_id', \$studentIds)\n            ->orderByDesc('date')\n            ->orderByDesc('id')\n            ->get()", $source);
+    }
+
     public function test_parent_dashboard_announcement_history_is_paginated(): void
     {
         $source = file_get_contents(app_path('Http/Controllers/Tenant/ParentPortalController.php'));

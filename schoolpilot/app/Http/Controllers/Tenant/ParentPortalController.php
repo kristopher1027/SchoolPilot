@@ -51,13 +51,19 @@ class ParentPortalController extends Controller
             ->whereIn('student_id', $studentIds)
             ->whereNull('read_at')
             ->count();
-        $attendance = AttendanceRecord::query()
-            ->whereIn('student_id', $studentIds)
+        $rankedAttendance = $tenant->table('attendance_records')
+            ->select('attendance_records.*')
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY student_id ORDER BY date DESC, id DESC) AS attendance_rank')
+            ->whereIn('student_id', $studentIds);
+
+        $attendance = AttendanceRecord::on('tenant_sqlite')
+            ->fromSub($rankedAttendance, 'attendance_records')
+            ->where('attendance_rank', '<=', 5)
+            ->orderBy('student_id')
             ->orderByDesc('date')
             ->orderByDesc('id')
             ->get()
-            ->groupBy('student_id')
-            ->map(fn ($records) => $records->take(5));
+            ->groupBy('student_id');
 
         $attendanceSummary = $tenant->table('attendance_records')
             ->whereIn('student_id', $studentIds)
