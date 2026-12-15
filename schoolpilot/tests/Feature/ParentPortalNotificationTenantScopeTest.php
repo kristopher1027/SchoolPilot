@@ -6,6 +6,16 @@ use Tests\TestCase;
 
 class ParentPortalNotificationTenantScopeTest extends TestCase
 {
+    public function test_parent_notification_queries_have_composite_tenant_indexes(): void
+    {
+        $migration = file_get_contents(database_path('migrations/tenant/2026_12_16_000001_add_parent_notification_query_indexes.php'));
+
+        $this->assertStringContainsString("['user_id', 'student_id', 'created_at']", $migration);
+        $this->assertStringContainsString("['user_id', 'student_id', 'read_at']", $migration);
+        $this->assertStringContainsString('parent_notifications_user_student_created_idx', $migration);
+        $this->assertStringContainsString('parent_notifications_user_student_read_idx', $migration);
+    }
+
     public function test_parent_dashboard_notification_queries_use_tenant_connection(): void
     {
         $source = file_get_contents(app_path('Http/Controllers/Tenant/ParentPortalController.php'));
