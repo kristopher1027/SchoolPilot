@@ -64,7 +64,15 @@
                 <h4 class="text-lg font-semibold text-gray-800">School announcements</h4>
                 <p class="text-sm text-gray-500">Updates published for parents and the whole school.</p>
             </div>
-            <span class="text-xs text-gray-500">{{ $announcements->count() }} recent</span>
+            <div class="flex items-center gap-2">
+                <span class="text-xs text-gray-500">{{ $announcements->count() }} recent</span>
+                @if($announcements->count() > $announcementReads->count())
+                    <form method="POST" action="{{ url('/school/' . request()->route('school') . '/parent-portal/announcements/read-all') }}">
+                        @csrf
+                        <button class="rounded border border-blue-200 px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50">Mark all as read</button>
+                    </form>
+                @endif
+            </div>
         </div>
         @forelse($announcements as $announcement)
             <article class="border-t py-4 first:border-0">
