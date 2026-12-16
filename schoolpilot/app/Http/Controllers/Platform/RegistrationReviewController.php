@@ -77,6 +77,10 @@ class RegistrationReviewController extends Controller
             'slug' => $registration->school_slug,
             'email' => $registration->contact_email,
             '--generated-password' => $temporaryPassword,
+            '--contact-name' => $registration->contact_name,
+            '--school-type' => $registration->school_type,
+            '--contact-phone' => $registration->contact_phone,
+            '--school-address' => $registration->school_address ?? '',
         ]);
 
         if ($exitCode !== Command::SUCCESS) {
