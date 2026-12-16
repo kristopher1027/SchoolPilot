@@ -156,10 +156,30 @@ class SchoolCreateCommand extends Command
                 throw new \RuntimeException('The administrator email already exists in this tenant database.');
             }
 
-            DB::table('settings')->updateOrInsert(
-                ['key' => 'school_name'],
-                ['value' => $name, 'updated_at' => now(), 'created_at' => now()],
-            );
+            $schoolTypeLabels = [
+                'nursery_primary' => 'Nursery & Primary',
+                'secondary' => 'Secondary',
+                'combined' => 'All-through',
+                'other' => '',
+            ];
+            $profileSettings = [
+                'school_name' => $name,
+                'school_type' => $schoolTypeLabels[$schoolType] ?? '',
+                'email' => $email,
+                'phone' => $contactPhone,
+                'address' => $schoolAddress,
+            ];
+
+            foreach ($profileSettings as $key => $value) {
+                if ($value === '') {
+                    continue;
+                }
+
+                DB::table('settings')->updateOrInsert(
+                    ['key' => $key],
+                    ['value' => $value, 'updated_at' => now(), 'created_at' => now()],
+                );
+            }
 
             User::query()->create([
                 'name' => $contactName !== '' ? $contactName : $name . ' Administrator',
