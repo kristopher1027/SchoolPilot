@@ -20,7 +20,11 @@ class SchoolCreateCommand extends Command
         {slug : Unique lowercase URL slug}
         {email : Email address for the first school administrator}
         {--demo : Use the protected Render demo password from the environment}
-        {--generated-password= : Internal generated password for approved platform provisioning}';
+        {--generated-password= : Internal generated password for approved platform provisioning}
+        {--contact-name= : Name of the first school administrator}
+        {--school-type= : School category from the registration request}
+        {--contact-phone= : School contact phone number}
+        {--school-address= : School physical address}';
 
     protected $description = 'Safely provision an isolated SQLite database for a school';
 
@@ -29,6 +33,25 @@ class SchoolCreateCommand extends Command
         $name = trim((string) $this->argument('name'));
         $slug = (string) $this->argument('slug');
         $email = strtolower(trim((string) $this->argument('email')));
+        $contactName = trim((string) $this->option('contact-name'));
+        $schoolType = trim((string) $this->option('school-type'));
+        $contactPhone = trim((string) $this->option('contact-phone'));
+        $schoolAddress = trim((string) $this->option('school-address'));
+
+        if ($contactName !== '' && mb_strlen($contactName) > 150) {
+            $this->components->error('Administrator name must not exceed 150 characters.');
+            return self::FAILURE;
+        }
+
+        if ($schoolType !== '' && ! in_array($schoolType, ['nursery_primary', 'secondary', 'combined', 'other'], true)) {
+            $this->components->error('School type is invalid.');
+            return self::FAILURE;
+        }
+
+        if (mb_strlen($contactPhone) > 40 || mb_strlen($schoolAddress) > 500) {
+            $this->components->error('School contact details exceed the allowed length.');
+            return self::FAILURE;
+        }
 
         if ($name === '' || mb_strlen($name) > 150) {
             $this->components->error('School name must contain 1–150 characters.');
@@ -139,7 +162,7 @@ class SchoolCreateCommand extends Command
             );
 
             User::query()->create([
-                'name' => $name . ' Administrator',
+                'name' => $contactName !== '' ? $contactName : $name . ' Administrator',
                 'email' => $email,
                 'password' => Hash::make($password),
                 'role' => 'school_admin',
@@ -155,6 +178,11 @@ class SchoolCreateCommand extends Command
                 'slug' => $slug,
                 'db_name' => $databaseName,
                 'status' => 'active',
+                'school_type' => $schoolType !== '' ? $schoolType : null,
+                'contact_name' => $contactName !== '' ? $contactName : null,
+                'address' => $schoolAddress !== '' ? $schoolAddress : null,
+                'phone' => $contactPhone !== '' ? $contactPhone : null,
+                'email' => $email,
             ]);
 
             // Start the free trial only after the tenant is fully provisioned.
