@@ -22,6 +22,8 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         'phone',
         'email',
         'suspended_at',
+        'school_type',
+        'contact_name',
     ];
 
     protected $casts = [

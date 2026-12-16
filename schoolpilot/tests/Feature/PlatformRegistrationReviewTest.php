@@ -108,7 +108,11 @@ class PlatformRegistrationReviewTest extends TestCase
                     && ($arguments['slug'] ?? null) === 'example-academy'
                     && ($arguments['email'] ?? null) === 'owner@example.test'
                     && is_string($arguments['--generated-password'] ?? null)
-                    && strlen($arguments['--generated-password']) === 24;
+                    && strlen($arguments['--generated-password']) === 24
+                    && ($arguments['--contact-name'] ?? null) === 'School Owner'
+                    && ($arguments['--school-type'] ?? null) === 'combined'
+                    && ($arguments['--contact-phone'] ?? null) === '+2348012345678'
+                    && ($arguments['--school-address'] ?? null) === '';
             }))
             ->andReturn(1);
 
