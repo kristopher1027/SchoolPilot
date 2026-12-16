@@ -226,12 +226,21 @@ class SchoolCreateCommandTest extends TestCase
                 'slug' => 'integration-school',
                 'email' => 'admin@integration-school.test',
                 '--generated-password' => 'Secure-Test-Password-2026',
+                '--contact-name' => 'Ada School Owner',
+                '--school-type' => 'combined',
+                '--contact-phone' => '+2348012345678',
+                '--school-address' => 'Port Harcourt, Rivers State',
             ])->assertExitCode(0);
 
             $tenant = Tenant::query()->where('data->slug', 'integration-school')->first();
 
             $this->assertNotNull($tenant);
             $this->assertSame('integration-school.sqlite', $tenant->db_name);
+            $this->assertSame('combined', $tenant->school_type);
+            $this->assertSame('Ada School Owner', $tenant->contact_name);
+            $this->assertSame('Port Harcourt, Rivers State', $tenant->address);
+            $this->assertSame('+2348012345678', $tenant->phone);
+            $this->assertSame('admin@integration-school.test', $tenant->email);
             $this->assertFileExists($tenantDatabase);
             $this->assertDatabaseHas('subscriptions', [
                 'school_id' => $tenant->id,
@@ -252,6 +261,7 @@ class SchoolCreateCommandTest extends TestCase
 
             $this->assertNotNull($administrator);
             $this->assertSame('school_admin', $administrator->role);
+            $this->assertSame('Ada School Owner', $administrator->name);
             $this->assertTrue(\Illuminate\Support\Facades\Hash::check('Secure-Test-Password-2026', $administrator->password));
             $connection = DB::connection('tenant_sqlite');
             $connection->table('users')->insert([
