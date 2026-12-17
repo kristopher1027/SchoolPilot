@@ -279,6 +279,10 @@ class SchoolCreateCommandTest extends TestCase
             );
 
             $this->assertSame('Integration School', $connection->table('settings')->where('key', 'school_name')->value('value'));
+            $this->assertSame('All-through', $connection->table('settings')->where('key', 'school_type')->value('value'));
+            $this->assertSame('admin@integration-school.test', $connection->table('settings')->where('key', 'email')->value('value'));
+            $this->assertSame('+2348012345678', $connection->table('settings')->where('key', 'phone')->value('value'));
+            $this->assertSame('Port Harcourt, Rivers State', $connection->table('settings')->where('key', 'address')->value('value'));
 
             $this->assertSame(['NURSERY', 'PRIMARY', 'SECONDARY'], $connection->table('sections')->orderBy('id')->pluck('code')->all());
             $baselineCounts = [
