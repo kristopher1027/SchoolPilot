@@ -39,6 +39,8 @@ Set these environment variables in Render:
 | `QUEUE_CONNECTION` | `database` |
 | `SCHOOLPILOT_DEMO_MODE` | `true` only for the public Greenfield demo; `false` for a real school production service |
 
+For administrator password-reset emails, configure an outbound mail provider in Render. At minimum set `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SCHEME` (for example, `tls` when required by the provider), `MAIL_FROM_ADDRESS`, and `MAIL_FROM_NAME` using the provider's values. Keep credentials in Render environment variables, never in source control. Laravel's default `log` mailer records messages in application logs and does not deliver them to school administrators.
+
 For the public Greenfield demo only, also set:
 
 - `SCHOOLPILOT_DEMO_ADMIN_PASSWORD`: a strong password of at least 12 characters.
