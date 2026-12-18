@@ -196,7 +196,9 @@ Route::post('/login', function (Request $request) {
     DB::setDefaultConnection($previousDefaultConnection);
     Config::set('database.connections.tenant_sqlite.database', null);
 
-    return $match['must_change_password']\n        ? redirect('/school/' . $match['slug'] . '/password/change')\n        : redirect('/school/' . $match['slug']);
+    return $match['must_change_password']
+        ? redirect('/school/' . $match['slug'] . '/password/change')
+        : redirect('/school/' . $match['slug']);
 })->middleware('throttle:5,1');
 
 Route::prefix('school/{school}')->group(function () {
@@ -238,7 +240,14 @@ Route::prefix('school/{school}')->group(function () {
         Route::post('/website/events/{event}/register', [SchoolWebsiteController::class, 'registerForEvent'])->whereNumber('event')->middleware('throttle:5,1');
 
         // Keep old school-specific login bookmarks working after the universal login change.
-        Route::get('/login', fn () => redirect('/login'));\n\n        Route::get('/password/change', [FirstLoginPasswordController::class, 'edit'])\n            ->middleware(['auth:school', EnsureActiveUser::class])\n            ->name('school.password.change');\n        Route::put('/password/change', [FirstLoginPasswordController::class, 'update'])\n            ->middleware(['auth:school', EnsureActiveUser::class, 'throttle:5,1'])\n            ->name('school.password.update');
+        Route::get('/login', fn () => redirect('/login'));
+
+        Route::get('/password/change', [FirstLoginPasswordController::class, 'edit'])
+            ->middleware(['auth:school', EnsureActiveUser::class])
+            ->name('school.password.change');
+        Route::put('/password/change', [FirstLoginPasswordController::class, 'update'])
+            ->middleware(['auth:school', EnsureActiveUser::class, 'throttle:5,1'])
+            ->name('school.password.update');
 
         Route::middleware(['auth:school', EnsureActiveUser::class, RequirePasswordChange::class])->get('/', function () {
             $user = Auth::guard('school')->user();
