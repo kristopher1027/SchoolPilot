@@ -87,6 +87,45 @@ class TenantLoginFlowTest extends TestCase
         $this->get('/school/alpha/dashboard')->assertOk();
     }
 
+    public function test_new_school_administrator_must_change_temporary_password_before_dashboard_access(): void
+    {
+        Config::set('database.connections.tenant_sqlite.database', $this->tenantDirectory . '/' . $this->alphaDatabase);
+        DB::purge('tenant_sqlite');
+        DB::connection('tenant_sqlite')->table('users')
+            ->where('email', 'alpha-admin@example.test')
+            ->update(['must_change_password' => true]);
+
+        $this->from('/login')->post('/login', [
+            'email' => 'alpha-admin@example.test',
+            'password' => 'Secure-Tenant-Password-2026',
+        ])->assertRedirect('/school/alpha/password/change');
+
+        Auth::forgetGuards();
+
+        $this->get('/school/alpha/dashboard')
+            ->assertRedirect('/school/alpha/password/change');
+
+        $this->get('/school/alpha/password/change')
+            ->assertOk()
+            ->assertSee('Secure your school account');
+
+        $this->put('/school/alpha/password/change', [
+            'password' => 'New-Secure-Password-2026',
+            'password_confirmation' => 'New-Secure-Password-2026',
+        ])->assertRedirect('/school/alpha/dashboard');
+
+        Config::set('database.connections.tenant_sqlite.database', $this->tenantDirectory . '/' . $this->alphaDatabase);
+        DB::purge('tenant_sqlite');
+        $user = DB::connection('tenant_sqlite')->table('users')
+            ->where('email', 'alpha-admin@example.test')
+            ->first();
+
+        $this->assertFalse((bool) $user->must_change_password);
+        $this->assertTrue(Hash::check('New-Secure-Password-2026', $user->password));
+
+        $this->get('/school/alpha/dashboard')->assertOk();
+    }
+
     public function test_same_credentials_in_multiple_active_schools_are_rejected_as_ambiguous(): void
     {
         $databasePath = $this->tenantDirectory . '/' . $this->betaDatabase;
@@ -125,6 +164,7 @@ class TenantLoginFlowTest extends TestCase
             $table->string('password');
             $table->string('role')->default('school_admin');
             $table->boolean('is_active')->default(true);
+            $table->boolean('must_change_password')->default(false);
             $table->rememberToken();
             $table->timestamps();
         });

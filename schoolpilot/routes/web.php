@@ -35,7 +35,9 @@ use App\Http\Controllers\Tenant\ParentPortalController;
 use App\Http\Controllers\Tenant\ParentPortalActivationController;
 use App\Http\Controllers\Tenant\SchoolWebsiteController;
 use App\Http\Controllers\Tenant\SchoolSettingsController;
+use App\Http\Controllers\Tenant\FirstLoginPasswordController;
 use App\Http\Middleware\EnsureActiveUser;
+use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\RoleMiddleware;
 use App\Models\Tenant\AcademicSession;
@@ -132,7 +134,7 @@ Route::post('/login', function (Request $request) {
             ->first();
 
         if ($user && Hash::check($credentials['password'], $user->password)) {
-            $matches[] = ['slug' => $slug, 'user_id' => $user->id, 'role' => $user->role];
+            $matches[] = ['slug' => $slug, 'user_id' => $user->id, 'role' => $user->role, 'must_change_password' => (bool) ($user->must_change_password ?? false)];
         }
     }
 
@@ -153,7 +155,7 @@ Route::post('/login', function (Request $request) {
                 ->first();
 
             if ($user && Hash::check($credentials['password'], $user->password)) {
-                $matches[] = ['slug' => 'greenfield', 'user_id' => $user->id, 'role' => $user->role];
+                $matches[] = ['slug' => 'greenfield', 'user_id' => $user->id, 'role' => $user->role, 'must_change_password' => (bool) ($user->must_change_password ?? false)];
             }
         }
     }
@@ -194,7 +196,9 @@ Route::post('/login', function (Request $request) {
     DB::setDefaultConnection($previousDefaultConnection);
     Config::set('database.connections.tenant_sqlite.database', null);
 
-    return redirect('/school/' . $match['slug']);
+    return $match['must_change_password']
+        ? redirect('/school/' . $match['slug'] . '/password/change')
+        : redirect('/school/' . $match['slug']);
 })->middleware('throttle:5,1');
 
 Route::prefix('school/{school}')->group(function () {
@@ -238,7 +242,14 @@ Route::prefix('school/{school}')->group(function () {
         // Keep old school-specific login bookmarks working after the universal login change.
         Route::get('/login', fn () => redirect('/login'));
 
-        Route::middleware(['auth:school', EnsureActiveUser::class])->get('/', function () {
+        Route::get('/password/change', [FirstLoginPasswordController::class, 'edit'])
+            ->middleware(['auth:school', EnsureActiveUser::class])
+            ->name('school.password.change');
+        Route::put('/password/change', [FirstLoginPasswordController::class, 'update'])
+            ->middleware(['auth:school', EnsureActiveUser::class, 'throttle:5,1'])
+            ->name('school.password.update');
+
+        Route::middleware(['auth:school', EnsureActiveUser::class, RequirePasswordChange::class])->get('/', function () {
             $user = Auth::guard('school')->user();
 
             if ($user->role === 'parent') {
@@ -252,7 +263,7 @@ Route::prefix('school/{school}')->group(function () {
             return redirect('/school/' . request()->route('school') . '/dashboard');
         });
 
-        Route::middleware(['auth:school', EnsureActiveUser::class, EnsureActiveSubscription::class])->group(function () {
+        Route::middleware(['auth:school', EnsureActiveUser::class, RequirePasswordChange::class, EnsureActiveSubscription::class])->group(function () {
             Route::middleware(RoleMiddleware::class . ':school_admin')->group(function () {
                 Route::get('/settings', [SchoolSettingsController::class, 'edit']);
                 Route::put('/settings', [SchoolSettingsController::class, 'update']);

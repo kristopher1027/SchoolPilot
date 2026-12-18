@@ -187,6 +187,7 @@ class SchoolCreateCommand extends Command
                 'password' => Hash::make($password),
                 'role' => 'school_admin',
                 'is_active' => true,
+                'must_change_password' => ! (bool) $this->option('demo'),
             ]);
 
             DB::setDefaultConnection($previousDefault);

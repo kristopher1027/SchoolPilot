@@ -261,6 +261,7 @@ class SchoolCreateCommandTest extends TestCase
 
             $this->assertNotNull($administrator);
             $this->assertSame('school_admin', $administrator->role);
+            $this->assertTrue((bool) $administrator->must_change_password);
             $this->assertSame('Ada School Owner', $administrator->name);
             $this->assertTrue(\Illuminate\Support\Facades\Hash::check('Secure-Test-Password-2026', $administrator->password));
             $connection = DB::connection('tenant_sqlite');
