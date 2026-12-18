@@ -22,7 +22,11 @@ class FirstLoginPasswordController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'password' => ['required', 'string', 'min:12', 'confirmed', function (string $attribute, mixed $value, \Closure $fail) use ($request): void {\n                if (Hash::check($value, $request->user('school')->password)) {\n                    $fail('Your new password must be different from the temporary password.');\n                }\n            }],
+            'password' => ['required', 'string', 'min:12', 'confirmed', function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                if (Hash::check($value, $request->user('school')->password)) {
+                    $fail('Your new password must be different from the temporary password.');
+                }
+            }],
         ]);
 
         $user = $request->user('school');
