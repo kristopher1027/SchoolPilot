@@ -99,6 +99,17 @@ class SchoolPasswordResetController extends Controller
                 return false;
             }
 
+            // Claim the token with a conditional write; SQLite ignores FOR UPDATE.
+            $claimed = DB::connection('tenant_sqlite')->table('school_password_reset_tokens')
+                ->where('id', $resetToken->id)
+                ->whereNull('used_at')
+                ->where('expires_at', '>', now())
+                ->update(['used_at' => now(), 'updated_at' => now()]);
+
+            if ($claimed !== 1) {
+                return false;
+            }
+
             $user = DB::connection('tenant_sqlite')->table('users')
                 ->where('id', $resetToken->user_id)
                 ->where('role', 'school_admin')
