@@ -33,6 +33,10 @@
             <h1>Welcome back</h1>
             <p class="intro">Sign in with your school email and password. We'll take you to your school's workspace.</p>
 
+            @if(session('status'))
+                <div class="error" role="status">{{ session('status') }}</div>
+            @endif
+
             @if($errors->any())
                 <div class="error" role="alert">{{ $errors->first() }}</div>
             @endif
@@ -46,6 +50,7 @@
                 <label class="remember"><input type="checkbox" name="remember" value="1"> Keep me signed in</label>
                 <button type="submit">Sign in to SchoolPilot</button>
             </form>
+            <a class="back" href="{{ route('school.password.request') }}">Forgot your password?</a>
         </section>
         <a class="back" href="/">← Back to SchoolPilot homepage</a>
     </main>
