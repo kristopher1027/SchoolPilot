@@ -15,7 +15,7 @@
         <h1>Choose a new password</h1>
         <p class="intro">Use at least 12 characters. This secure link can only be used once.</p>
         @if($errors->any())<p class="error" role="alert">{{ $errors->first() }}</p>@endif
-        <form method="POST" action="{{ route('school.password.reset.update', ['school' => $school, 'token' => $token]) }}">
+        <form method="POST" action="{{ route('school.password.reset.update', ['school' => $school, 'token' => $token] + request()->query()) }}">
             @csrf
             <label for="password">New password</label>
             <input id="password" type="password" name="password" autocomplete="new-password" minlength="12" required autofocus>
