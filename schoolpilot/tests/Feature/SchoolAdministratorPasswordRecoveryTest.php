@@ -105,7 +105,7 @@ class SchoolAdministratorPasswordRecoveryTest extends TestCase
 
         $this->get($url)->assertOk()->assertSee('Choose a new password');
 
-        $this->put($url, [
+        $this->post($url, [
             'password' => 'Another-Secure-Password-2026',
             'password_confirmation' => 'Another-Secure-Password-2026',
         ])->assertRedirect('/login');
@@ -119,7 +119,7 @@ class SchoolAdministratorPasswordRecoveryTest extends TestCase
         $beta = DB::connection('tenant_sqlite')->table('users')->where('id', 1)->first();
         $this->assertTrue(Hash::check('Initial-Tenant-Password-2026', $beta->password));
 
-        $this->put($url, [
+        $this->post($url, [
             'password' => 'Third-Secure-Password-2026',
             'password_confirmation' => 'Third-Secure-Password-2026',
         ])->assertGone();
