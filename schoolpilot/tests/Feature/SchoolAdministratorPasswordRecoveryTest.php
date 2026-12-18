@@ -155,11 +155,11 @@ class SchoolAdministratorPasswordRecoveryTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->post('/password/forgot', ['email' => 'admin-alpha@example.test'])
+        $this->from('/password/forgot')->post('/password/forgot', ['email' => 'admin-alpha@example.test'])
             ->assertRedirect('/password/forgot')
             ->assertSessionHas('status');
 
-        $this->post('/password/forgot', ['email' => 'not-found@example.test'])
+        $this->from('/password/forgot')->post('/password/forgot', ['email' => 'not-found@example.test'])
             ->assertRedirect('/password/forgot')
             ->assertSessionHas('status');
 
