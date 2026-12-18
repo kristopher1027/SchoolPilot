@@ -1,19 +1,19 @@
 <?php
 
-namespace App\\Http\\Controllers\\Tenant;
+namespace App\Http\Controllers\Tenant;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Mail\\SchoolPasswordResetMail;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Config;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Facades\\Mail;
-use Illuminate\\Support\\Facades\\Schema;
-use Illuminate\\Support\\Facades\\URL;
-use Illuminate\\Support\\Str;
-use Illuminate\\View\\View;
+use App\Http\Controllers\Controller;
+use App\Mail\SchoolPasswordResetMail;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
 
 class SchoolPasswordResetController extends Controller
 {
@@ -167,7 +167,7 @@ class SchoolPasswordResetController extends Controller
                 || ! preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug)
                 || ($metadata['status'] ?? 'active') !== 'active'
                 || ! is_string($databaseName)
-                || ! preg_match('/^[A-Za-z0-9_-]+\\.sqlite$/', $databaseName)
+                || ! preg_match('/^[A-Za-z0-9_-]+\.sqlite$/', $databaseName)
             ) {
                 continue;
             }
