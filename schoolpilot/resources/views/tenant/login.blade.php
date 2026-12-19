@@ -22,6 +22,7 @@
         button { width: 100%; padding: 14px; border: 0; border-radius: 10px; color: white; background: #1768a8; font: inherit; font-weight: 750; cursor: pointer; }
         button:hover { background: #125889; }
         .error { padding: 11px 13px; border-radius: 9px; color: #a12727; background: #fff0f0; font-size: .9rem; }
+        .notice { padding: 11px 13px; border-radius: 9px; color: #087253; background: #e8f7f0; font-size: .9rem; }
         .back { display: block; margin-top: 22px; color: #1768a8; text-align: center; font-size: .9rem; font-weight: 700; text-decoration: none; }
         @media(max-width:480px) { .card { padding: 27px 22px; } }
     </style>
@@ -32,6 +33,10 @@
         <section class="card">
             <h1>Welcome back</h1>
             <p class="intro">Sign in with your school email and password. We'll take you to your school's workspace.</p>
+
+            @if(session('status'))
+                <div class="notice" role="status">{{ session('status') }}</div>
+            @endif
 
             @if($errors->any())
                 <div class="error" role="alert">{{ $errors->first() }}</div>
@@ -46,6 +51,7 @@
                 <label class="remember"><input type="checkbox" name="remember" value="1"> Keep me signed in</label>
                 <button type="submit">Sign in to SchoolPilot</button>
             </form>
+            <a class="back" href="{{ route('school.password.request') }}">Forgot your password?</a>
         </section>
         <a class="back" href="/">← Back to SchoolPilot homepage</a>
     </main>

@@ -36,6 +36,7 @@ use App\Http\Controllers\Tenant\ParentPortalActivationController;
 use App\Http\Controllers\Tenant\SchoolWebsiteController;
 use App\Http\Controllers\Tenant\SchoolSettingsController;
 use App\Http\Controllers\Tenant\FirstLoginPasswordController;
+use App\Http\Controllers\Tenant\SchoolPasswordResetController;
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Middleware\EnsureActiveSubscription;
@@ -86,6 +87,11 @@ Route::prefix('platform')->name('platform.')->group(function () {
 Route::get('/login', function () {
     return view('tenant.login');
 });
+
+Route::get('/password/forgot', [SchoolPasswordResetController::class, 'showRequestForm'])->name('school.password.request');
+Route::post('/password/forgot', [SchoolPasswordResetController::class, 'sendResetLink'])
+    ->middleware('throttle:5,10')
+    ->name('school.password.email');
 
 Route::post('/login', function (Request $request) {
     // Preserve the application's default connection while inspecting tenant databases.
@@ -202,6 +208,12 @@ Route::post('/login', function (Request $request) {
 })->middleware('throttle:5,1');
 
 Route::prefix('school/{school}')->group(function () {
+        Route::get('/password/reset/{token}', [SchoolPasswordResetController::class, 'showResetForm'])
+            ->middleware(['signed', 'throttle:10,1'])
+            ->name('school.password.reset');
+        Route::post('/password/reset/{token}', [SchoolPasswordResetController::class, 'resetPassword'])
+            ->middleware(['signed', 'throttle:5,1'])
+            ->name('school.password.reset.update');
         Route::get('/admissions/apply', [AdmissionController::class, 'apply']);
         Route::post('/admissions/apply', [AdmissionController::class, 'submitApplication'])->middleware('throttle:5,1');
 
