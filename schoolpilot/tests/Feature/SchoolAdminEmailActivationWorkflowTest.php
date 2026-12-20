@@ -51,8 +51,8 @@ class SchoolAdminEmailActivationWorkflowTest extends TestCase
 
     public function test_production_rejects_log_only_mailer(): void
     {
+        $this->app['env'] = 'production';
         config([
-            'app.env' => 'production',
             'mail.default' => 'log',
             'mail.mailers.log' => ['transport' => 'log'],
         ]);
@@ -93,8 +93,8 @@ class SchoolAdminEmailActivationWorkflowTest extends TestCase
 
     public function test_non_production_can_use_log_mailer_for_local_development(): void
     {
+        $this->app['env'] = 'local';
         config([
-            'app.env' => 'local',
             'mail.default' => 'log',
             'mail.mailers.log' => ['transport' => 'log'],
         ]);
