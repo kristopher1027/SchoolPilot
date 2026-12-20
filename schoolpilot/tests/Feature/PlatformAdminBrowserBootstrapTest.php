@@ -1,12 +1,12 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\Platform\\PlatformAdmin;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Facades\\Schema;
-use Tests\\TestCase;
+use App\Models\Platform\PlatformAdmin;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
 
 class PlatformAdminBrowserBootstrapTest extends TestCase
 {
@@ -40,7 +40,7 @@ class PlatformAdminBrowserBootstrapTest extends TestCase
             'email' => 'Xtopher1027@gmail.com',
             'password' => 'A-long-private-password-2026!',
             'password_confirmation' => 'A-long-private-password-2026!',
-        ])->assertRedirect('/platform/login');
+        ])->assertRedirect(route('platform.login'));
 
         $admin = PlatformAdmin::query()->where('email', 'xtopher1027@gmail.com')->first();
 
