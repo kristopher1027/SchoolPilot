@@ -76,7 +76,7 @@ class RegistrationReviewController extends Controller
             'name' => $registration->school_name,
             'slug' => $registration->school_slug,
             'email' => $registration->contact_email,
-            '--generated-password' => $temporaryPassword,
+            '--activation-email' => true,
             '--contact-name' => $registration->contact_name,
             '--school-type' => $registration->school_type,
             '--contact-phone' => $registration->contact_phone,
