@@ -132,3 +132,12 @@ After retrieving the archive, verify it on a trusted machine:
 The archive contains sensitive, unencrypted database and upload data. Store and transfer it only through a private, access-controlled channel. Do not place it in the public web root, commit it to GitHub, or share it in chat. This command creates a one-time backup; it does not schedule recurring backups or automatically transfer files to off-site storage.
 
 A backup is not proven until a restore has been tested. Perform restore tests against a separate, isolated environment and never overwrite live school data during a test.
+
+To perform the application-level restore drill on a trusted machine or isolated service, first retrieve the private backup archive and run:
+
+```sh
+mkdir -p /tmp/schoolpilot-restore-parent
+php artisan schoolpilot:backup:restore /absolute/path/to/schoolpilot-backup.zip --destination=/tmp/schoolpilot-restore-parent/recovered-schoolpilot
+```
+
+The destination itself must not exist; its parent must already exist. The command verifies the archive before restoring it, refuses destinations that overlap the configured live database or upload directories, and writes to a private staging directory before publishing the completed copy. The recovered directory contains `central.sqlite`, `tenants/`, and `public/`. It is an isolated recovery copy only: do not point the live application at it or copy it over live data as part of a drill. Inspect the restored SQLite databases and representative uploads, then securely remove the test copy when the drill is complete.
