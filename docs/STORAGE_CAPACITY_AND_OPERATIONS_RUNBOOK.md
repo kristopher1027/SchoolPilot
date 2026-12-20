@@ -77,7 +77,7 @@ Use the procedure in [Render deployment and release checklist](RENDER_DEPLOYMENT
 - Keep a verified copy outside Render.
 - A ZIP and its manifest are not sufficient evidence of recoverability; conduct a restore drill in an isolated environment.
 - Do not resize, detach, recreate, or replace a persistent disk before creating and verifying an off-host backup.
-- The current backup command is operator-invoked; recurring off-site backup automation is a separate operational task.
+- The current backup command is operator-invoked; recurring off-site backup automation is a separate operational task. After creating an archive, run `php artisan schoolpilot:backup:verify /absolute/path/to/backup.zip` before transferring it off-host. The verifier checks the ZIP structure, manifest file list, SHA-256 checksums, and SQLite `PRAGMA integrity_check` for every database snapshot. A successful verification is necessary but does not replace a restore drill in an isolated environment.
 
 ## Operator checklist
 
@@ -85,6 +85,7 @@ Use the procedure in [Render deployment and release checklist](RENDER_DEPLOYMENT
 - [ ] Verify plan catalogue quotas are configured for all paid plans and trials.
 - [ ] Review tenants with missing/custom quotas.
 - [ ] Inspect actual Render disk capacity and free-space indicators independently.
+- [ ] Verify each backup archive with `schoolpilot:backup:verify` before off-host transfer.
 - [ ] Keep one known-good verified off-host backup.
 - [ ] Run restore drills in an isolated environment.
 - [ ] Avoid deleting tenant data or SQLite sidecars as a quota remedy.
