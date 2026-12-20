@@ -19,7 +19,7 @@ class TenantManagementController extends Controller
 
         foreach ($tenantRows as $tenantRow) {
             $metadata = json_decode($tenantRow->data ?? '{}', true);
-            $status = is_array($metadata) ? ($metadata['status'] ?? 'active') : 'unknown';
+            $status = is_array($metadata) ? ($metadata['status'] ?? 'unknown') : 'unknown';
             $bucket = in_array($status, ['active', 'suspended'], true) ? $status : 'other';
             $tenantStats[$bucket]++;
         }
@@ -36,7 +36,7 @@ class TenantManagementController extends Controller
                 'id' => $tenant->id,
                 'name' => is_array($metadata) ? ($metadata['name'] ?? 'Unnamed school') : 'Invalid tenant metadata',
                 'slug' => is_array($metadata) ? ($metadata['slug'] ?? '—') : '—',
-                'status' => is_array($metadata) ? ($metadata['status'] ?? 'active') : 'unknown',
+                'status' => is_array($metadata) ? ($metadata['status'] ?? 'unknown') : 'unknown',
                 'suspended_at' => is_array($metadata) ? ($metadata['suspended_at'] ?? null) : null,
             ];
         });
@@ -111,7 +111,7 @@ class TenantManagementController extends Controller
             'id' => $tenantRecord->id,
             'name' => $metadataIsValid ? ($metadata['name'] ?? 'Unnamed school') : 'Invalid tenant metadata',
             'slug' => $metadataIsValid ? ($metadata['slug'] ?? null) : null,
-            'status' => $metadataIsValid ? ($metadata['status'] ?? 'active') : 'unknown',
+            'status' => $metadataIsValid ? ($metadata['status'] ?? 'unknown') : 'unknown',
             'created_at' => $tenantRecord->created_at,
             'updated_at' => $tenantRecord->updated_at,
             'metadata_is_valid' => $metadataIsValid,
@@ -150,7 +150,7 @@ class TenantManagementController extends Controller
 
             $metadata = json_decode($tenant->data ?? '{}', true);
             abort_unless(is_array($metadata), 409, 'School tenant metadata is invalid.');
-            abort_unless(($metadata['status'] ?? 'active') === $expectedStatus, 409, 'The school tenant status has changed. Refresh and try again.');
+            abort_unless(($metadata['status'] ?? null) === $expectedStatus, 409, 'The school tenant status is missing or has changed. Review the tenant record before trying again.');
 
             $metadata['status'] = $newStatus;
             $metadata['suspended_at'] = $newStatus === 'suspended' ? now()->toISOString() : null;

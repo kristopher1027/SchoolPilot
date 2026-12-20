@@ -149,6 +149,39 @@ class PlatformTenantLifecycleTest extends TestCase
             ->assertSee('>1</strong>', false);
     }
 
+    public function test_tenant_with_missing_status_is_never_treated_as_active_or_suspendable(): void
+    {
+        $admin = $this->createAdmin();
+
+        DB::connection('central_sqlite')->table('tenants')->insert([
+            'id' => 'tenant-missing-status',
+            'data' => json_encode([
+                'name' => 'Needs Review Academy',
+                'slug' => 'needs-review-academy',
+                'db_name' => 'needs-review-academy.sqlite',
+            ], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/tenants')
+            ->assertOk()
+            ->assertSee('Needs Review Academy')
+            ->assertSee('Unknown');
+
+        $this->post('/platform/tenants/tenant-missing-status/suspend')
+            ->assertConflict();
+
+        $metadata = json_decode(
+            DB::connection('central_sqlite')->table('tenants')->where('id', 'tenant-missing-status')->value('data'),
+            true
+        );
+
+        $this->assertArrayNotHasKey('suspended_at', $metadata);
+        $this->assertArrayNotHasKey('status', $metadata);
+    }
+
     public function test_tenant_lifecycle_rejects_stale_or_repeated_status_changes(): void
     {
         $admin = $this->createAdmin();
