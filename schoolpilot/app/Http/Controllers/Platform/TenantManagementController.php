@@ -8,12 +8,19 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class TenantManagementController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:all,active,suspended,unknown'],
+        ]);
+        $search = trim($validated['q'] ?? '');
+        $statusFilter = $validated['status'] ?? 'all';
         $tenantRows = DB::connection('central_sqlite')->table('tenants')->get(['data']);
         $tenantStats = ['total' => $tenantRows->count(), 'active' => 0, 'suspended' => 0, 'other' => 0];
 
@@ -24,10 +31,26 @@ class TenantManagementController extends Controller
             $tenantStats[$bucket]++;
         }
 
-        $tenants = DB::connection('central_sqlite')
-            ->table('tenants')
+        $tenantQuery = DB::connection('central_sqlite')->table('tenants');
+
+        if ($search !== '') {
+            $term = '%' . $search . '%';
+            $tenantQuery->where(function ($query) use ($term): void {
+                $query->where('id', 'like', $term)
+                    ->orWhereRaw("CASE WHEN json_valid(data) THEN COALESCE(json_extract(data, '$.name'), '') ELSE '' END LIKE ?", [$term])
+                    ->orWhereRaw("CASE WHEN json_valid(data) THEN COALESCE(json_extract(data, '$.slug'), '') ELSE '' END LIKE ?", [$term]);
+            });
+        }
+
+        if ($statusFilter !== 'all') {
+            $statusExpression = "CASE WHEN json_valid(data) THEN CASE WHEN json_extract(data, '$.status') IN ('active', 'suspended') THEN json_extract(data, '$.status') ELSE 'unknown' END ELSE 'unknown' END";
+            $tenantQuery->whereRaw($statusExpression . ' = ?', [$statusFilter]);
+        }
+
+        $tenants = $tenantQuery
             ->orderByDesc('created_at')
-            ->paginate(20);
+            ->paginate(20)
+            ->appends($request->query());
 
         $tenants->getCollection()->transform(function (object $tenant): object {
             $metadata = json_decode($tenant->data ?? '{}', true);
@@ -56,7 +79,7 @@ class TenantManagementController extends Controller
                 'platform_admins.name as performed_by_name',
             ]);
 
-        return view('platform.tenants.index', compact('tenants', 'auditLogs', 'tenantStats'));
+        return view('platform.tenants.index', compact('tenants', 'auditLogs', 'tenantStats', 'search', 'statusFilter'));
     }
 
     public function show(string $tenant): View

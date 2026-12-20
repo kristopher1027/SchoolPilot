@@ -196,6 +196,39 @@ class PlatformTenantLifecycleTest extends TestCase
             json_decode(DB::connection('central_sqlite')->table('tenants')->where('id', $tenantId)->value('data'), true)['status']
         );
     }
+
+    public function test_platform_tenant_search_and_status_filters_work_together(): void
+    {
+        $admin = $this->createAdmin();
+        $this->createTenant('active', 'tenant-active-101');
+        $this->createTenant('suspended', 'tenant-suspended-102');
+
+        DB::connection('central_sqlite')->table('tenants')->insert([
+            'id' => 'tenant-unknown-103',
+            'data' => json_encode([
+                'name' => 'Needs Review Academy',
+                'slug' => 'needs-review-academy',
+            ], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/tenants?q=Needs+Review&status=unknown')
+            ->assertOk()
+            ->assertSee('Needs Review Academy')
+            ->assertSee('Showing 1 matching school(s).')
+            ->assertDontSee('Example Academy')
+            ->assertDontSee('tenant-active-101')
+            ->assertDontSee('tenant-suspended-102');
+
+        $this->get('/platform/tenants?status=active')
+            ->assertOk()
+            ->assertSee('Example Academy')
+            ->assertSee('Showing 1 matching school(s).')
+            ->assertDontSee('Needs Review Academy');
+    }
+
     public function test_platform_admin_can_view_school_details_without_opening_tenant_database(): void
     {
         $admin = $this->createAdmin('support');
