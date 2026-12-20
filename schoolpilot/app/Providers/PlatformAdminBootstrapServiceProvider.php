@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Providers;
+namespace App\Providers;
 
-use Illuminate\\Support\\Facades\\Route;
-use Illuminate\\Support\\ServiceProvider;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
 
 class PlatformAdminBootstrapServiceProvider extends ServiceProvider
 {
