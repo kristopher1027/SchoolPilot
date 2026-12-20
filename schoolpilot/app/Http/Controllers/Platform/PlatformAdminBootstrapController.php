@@ -67,7 +67,9 @@ class PlatformAdminBootstrapController extends Controller
 
     private function bootstrapIsAvailable(): bool
     {
-        return (string) config('services.platform_admin_bootstrap.token') !== ''
+        $token = (string) config('services.platform_admin_bootstrap.token');
+
+        return strlen($token) >= 32
             && Schema::connection('central_sqlite')->hasTable('platform_admins')
             && ! DB::connection('central_sqlite')->table('platform_admins')->exists();
     }
