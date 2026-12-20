@@ -2,6 +2,7 @@
 
 namespace App\Services\Subscriptions;
 
+use InvalidArgumentException;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -116,8 +117,16 @@ class TenantStorageUsageService
         int $replacingBytes = 0,
         string $errorKey = 'file',
     ): bool {
-        if (! preg_match('/^[a-z0-9][a-z0-9-]*$/', $slug) || ! str_starts_with($path, 'schools/' . $slug . '/')) {
-            throw new InvalidArgumentException('Tenant uploads must use a path inside their own school directory.');
+        $segments = explode('/', $path);
+        if (
+            ! preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug)
+            || ! str_starts_with($path, 'schools/' . $slug . '/')
+            || str_contains($path, '\\\\')
+            || in_array('', $segments, true)
+            || in_array('.', $segments, true)
+            || in_array('..', $segments, true)
+        ) {
+            throw new InvalidArgumentException('Tenant uploads must use a safe path inside their own school directory.');
         }
 
         return Cache::lock('tenant-storage-upload:' . hash('sha256', $slug), 30)

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Tenant\Student;
 use App\Services\Subscriptions\TenantStorageUsageService;
+use InvalidArgumentException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -173,7 +174,6 @@ class TenantStorageUsageServiceTest extends TestCase
             $this->assertArrayHasKey('logo', $exception->errors());
         }
     }
-
 
     public function test_store_file_enforces_quota_and_writes_only_inside_the_school_directory(): void
     {
