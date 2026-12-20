@@ -15,8 +15,8 @@ class CreatePlatformAdminCommandTest extends TestCase
         parent::setUp();
 
         Schema::connection('central_sqlite')->dropIfExists('platform_admins');
-        require_once database_path('migrations/2026_10_26_084706_create_platform_admins_table.php');
-        (require database_path('migrations/2026_10_26_084706_create_platform_admins_table.php'))->up();
+        $migration = require database_path('migrations/2026_10_26_084706_create_platform_admins_table.php');
+        $migration->up();
     }
 
     protected function tearDown(): void
