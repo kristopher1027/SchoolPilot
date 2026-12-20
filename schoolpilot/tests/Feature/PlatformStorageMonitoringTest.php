@@ -145,6 +145,47 @@ class PlatformStorageMonitoringTest extends TestCase
             ->assertSee('Plan allowances');
     }
 
+
+    public function test_missing_invalid_and_unrecognized_tenant_statuses_are_reported_as_unknown(): void
+    {
+        DB::connection('central_sqlite')->table('tenants')->insert([
+            [
+                'id' => 'monitor-missing-status',
+                'data' => json_encode([
+                    'name' => 'Missing Status Academy',
+                    'slug' => 'missing-status-academy',
+                ], JSON_THROW_ON_ERROR),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'id' => 'monitor-invalid-metadata',
+                'data' => 'not-valid-json',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'id' => 'monitor-unrecognized-status',
+                'data' => json_encode([
+                    'name' => 'Legacy Status Academy',
+                    'slug' => 'legacy-status-academy',
+                    'status' => 'pending-review',
+                ], JSON_THROW_ON_ERROR),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        $this->actingAs($this->createAdmin('developer'), 'platform')
+            ->get('/platform/storage')
+            ->assertOk()
+            ->assertSee('Missing Status Academy')
+            ->assertSee('Invalid tenant metadata')
+            ->assertSee('Legacy Status Academy')
+            ->assertSee('Unknown')
+            ->assertSee('3 unknown / needs review');
+    }
+
     public function test_support_admin_can_view_storage_monitoring_read_only(): void
     {
         $this->actingAs($this->createAdmin('support'), 'platform')
