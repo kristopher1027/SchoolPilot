@@ -45,15 +45,14 @@ class SchoolSettingsController extends Controller
                     ? (int) Storage::disk('public')->size($oldLogoPath)
                     : 0;
 
-            app(TenantStorageUsageService::class)->assertCanStoreFile(
+            $newLogoPath = 'schools/' . $schoolSlug . '/logo.webp';
+            if (! app(TenantStorageUsageService::class)->storeFile(
                 $schoolSlug,
-                strlen($webpBytes),
+                $newLogoPath,
+                $webpBytes,
                 $replacedLogoBytes,
                 'logo',
-            );
-
-            $newLogoPath = 'schools/' . $schoolSlug . '/logo.webp';
-            if (! Storage::disk('public')->put($newLogoPath, $webpBytes)) {
+            )) {
                 return back()->withInput()->withErrors(['logo' => 'The school logo could not be saved. Please try again.']);
             }
         }

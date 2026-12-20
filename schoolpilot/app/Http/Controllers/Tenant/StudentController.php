@@ -282,7 +282,6 @@ class StudentController extends Controller
 
                 try {
                     app(TenantStorageUsageService::class)->assertCanAddStudents($schoolSlug, 1);
-                    app(TenantStorageUsageService::class)->assertCanStoreFile($schoolSlug, strlen($webpBytes), 0, 'file');
                 } catch (ValidationException $exception) {
                     $errors[] = "Row {$rowNumber}: " . implode(' ', $exception->errors()['student_limit'] ?? $exception->errors()['database_quota'] ?? $exception->errors()['file'] ?? ['The school has reached its plan limit.']);
                     continue;
@@ -293,7 +292,20 @@ class StudentController extends Controller
                 $data['photo_url'] = 'schools/' . $schoolSlug . '/students/' . Str::uuid() . '/passport.webp';
                 $data['status'] = 'active';
 
-                if (! Storage::disk('public')->put($data['photo_url'], $webpBytes)) {
+                try {
+                    $stored = app(TenantStorageUsageService::class)->storeFile(
+                        $schoolSlug,
+                        $data['photo_url'],
+                        $webpBytes,
+                        0,
+                        'file',
+                    );
+                } catch (ValidationException $exception) {
+                    $errors[] = "Row {$rowNumber}: " . implode(' ', $exception->errors()['file'] ?? ['The school has reached its file storage allowance.']);
+                    continue;
+                }
+
+                if (! $stored) {
                     $errors[] = "Row {$rowNumber}: passport image could not be saved.";
                     continue;
                 }
@@ -359,9 +371,8 @@ class StudentController extends Controller
         ]);
         $schoolSlug = (string) $request->route('school');
         $webpBytes = $images->convert($request->file('passport'), 1200, 82);
-        app(TenantStorageUsageService::class)->assertCanStoreFile($schoolSlug, strlen($webpBytes), 0, 'passport');
         $photoPath = 'schools/' . $schoolSlug . '/students/' . Str::uuid() . '/passport.webp';
-        if (! Storage::disk('public')->put($photoPath, $webpBytes)) {
+        if (! app(TenantStorageUsageService::class)->storeFile($schoolSlug, $photoPath, $webpBytes, 0, 'passport')) {
             return back()->withInput()->withErrors(['passport' => 'The passport photograph could not be saved. Please try again.']);
         }
         $data['photo_url'] = $photoPath;
@@ -446,9 +457,8 @@ class StudentController extends Controller
                 && Storage::disk('public')->exists($oldPhotoPath)
                     ? (int) Storage::disk('public')->size($oldPhotoPath)
                     : 0;
-            app(TenantStorageUsageService::class)->assertCanStoreFile($school, strlen($webpBytes), $replacingBytes, 'passport');
             $newPhotoPath = 'schools/' . $school . '/students/' . Str::uuid() . '/passport.webp';
-            if (! Storage::disk('public')->put($newPhotoPath, $webpBytes)) {
+            if (! app(TenantStorageUsageService::class)->storeFile($school, $newPhotoPath, $webpBytes, $replacingBytes, 'passport')) {
                 return back()->withInput()->withErrors(['passport' => 'The passport photograph could not be saved. Please try again.']);
             }
             $data['photo_url'] = $newPhotoPath;

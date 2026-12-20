@@ -2,7 +2,9 @@
 
 namespace App\Services\Subscriptions;
 
+use InvalidArgumentException;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -100,6 +102,39 @@ class TenantStorageUsageService
                 'student_limit' => 'This school has reached its database storage allowance. Contact the platform administrator to upgrade the plan.',
             ]);
         }
+    }
+
+    /**
+     * Store a school-owned file while serializing quota checks for that school.
+     *
+     * All tenant upload paths must use this method so concurrent requests
+     * cannot each pass a stale usage check and collectively exceed the quota.
+     */
+    public function storeFile(
+        string $slug,
+        string $path,
+        string $contents,
+        int $replacingBytes = 0,
+        string $errorKey = 'file',
+    ): bool {
+        $segments = explode('/', $path);
+        if (
+            ! preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug)
+            || ! str_starts_with($path, 'schools/' . $slug . '/')
+            || str_contains($path, chr(92))
+            || in_array('', $segments, true)
+            || in_array('.', $segments, true)
+            || in_array('..', $segments, true)
+        ) {
+            throw new InvalidArgumentException('Tenant uploads must use a safe path inside their own school directory.');
+        }
+
+        return Cache::lock('tenant-storage-upload:' . hash('sha256', $slug), 30)
+            ->block(10, function () use ($slug, $path, $contents, $replacingBytes, $errorKey): bool {
+                $this->assertCanStoreFile($slug, strlen($contents), $replacingBytes, $errorKey);
+
+                return Storage::disk('public')->put($path, $contents);
+            });
     }
 
     public function assertCanStoreFile(string $slug, int $fileBytes, int $replacingBytes = 0, string $errorKey = 'logo'): void
