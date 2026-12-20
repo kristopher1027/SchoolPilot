@@ -121,7 +121,7 @@ class TenantStorageUsageService
         if (
             ! preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug)
             || ! str_starts_with($path, 'schools/' . $slug . '/')
-            || str_contains($path, '\\\\')
+            || str_contains($path, chr(92))
             || in_array('', $segments, true)
             || in_array('.', $segments, true)
             || in_array('..', $segments, true)

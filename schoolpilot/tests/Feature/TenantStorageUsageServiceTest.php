@@ -215,12 +215,15 @@ class TenantStorageUsageServiceTest extends TestCase
 
         Storage::disk('public')->assertExists('schools/usage-test/logo-new.webp');
 
-        $this->expectException(\\InvalidArgumentException::class);
-        $service->storeFile(
-            'usage-test',
-            'schools/another-school/private.txt',
-            'not allowed',
-        );
+        try {
+            $service->storeFile('usage-test', 'schools/usage-test/../../another-school/private.txt', 'not allowed');
+            $this->fail('Expected path traversal to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('safe path', $exception->getMessage());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $service->storeFile('usage-test', 'schools/another-school/private.txt', 'not allowed');
     }
 
     private function createPlan(string $code, string $name, int $studentLimit, int $databaseQuotaMb, int $fileQuotaMb): void
