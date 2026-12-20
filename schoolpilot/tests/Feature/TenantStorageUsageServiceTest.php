@@ -174,6 +174,55 @@ class TenantStorageUsageServiceTest extends TestCase
         }
     }
 
+
+    public function test_store_file_enforces_quota_and_writes_only_inside_the_school_directory(): void
+    {
+        $service = app(TenantStorageUsageService::class);
+
+        $this->assertTrue($service->storeFile(
+            'usage-test',
+            'schools/usage-test/documents/notice.txt',
+            str_repeat('a', 900 * 1024),
+        ));
+        Storage::disk('public')->assertExists('schools/usage-test/documents/notice.txt');
+
+        try {
+            $service->storeFile(
+                'usage-test',
+                'schools/usage-test/documents/oversized.txt',
+                str_repeat('b', 200 * 1024),
+            );
+            $this->fail('Expected the tenant file quota to block the upload.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('file', $exception->errors());
+        }
+
+        Storage::disk('public')->assertMissing('schools/usage-test/documents/oversized.txt');
+    }
+
+    public function test_store_file_credits_replaced_file_and_rejects_cross_tenant_paths(): void
+    {
+        Storage::disk('public')->put('schools/usage-test/logo-old.webp', str_repeat('x', 900 * 1024));
+        $service = app(TenantStorageUsageService::class);
+
+        $this->assertTrue($service->storeFile(
+            'usage-test',
+            'schools/usage-test/logo-new.webp',
+            str_repeat('y', 200 * 1024),
+            900 * 1024,
+            'logo',
+        ));
+
+        Storage::disk('public')->assertExists('schools/usage-test/logo-new.webp');
+
+        $this->expectException(\\InvalidArgumentException::class);
+        $service->storeFile(
+            'usage-test',
+            'schools/another-school/private.txt',
+            'not allowed',
+        );
+    }
+
     private function createPlan(string $code, string $name, int $studentLimit, int $databaseQuotaMb, int $fileQuotaMb): void
     {
         DB::connection('central_sqlite')->table('subscription_plans')->insert([
