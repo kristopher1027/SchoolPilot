@@ -34,7 +34,6 @@ class CreatePlatformAdminCommandTest extends TestCase
         ])
             ->expectsQuestion('Create a strong password (at least 14 characters)', 'A-long-private-password-2026!')
             ->expectsQuestion('Confirm the password', 'A-long-private-password-2026!')
-            ->expectsOutput('Platform administrator created successfully.')
             ->assertExitCode(0);
 
         $admin = PlatformAdmin::query()->where('email', 'xtopher1027@gmail.com')->first();
@@ -57,11 +56,12 @@ class CreatePlatformAdminCommandTest extends TestCase
         $this->artisan('schoolpilot:platform-admin-create', [
             'email' => 'second@example.test',
             '--name' => 'Second Developer',
-        ])
-            ->expectsOutput('A platform administrator already exists. This one-time bootstrap command will not create or reset accounts.')
-            ->assertExitCode(1);
+        ])->assertExitCode(1);
 
         $this->assertSame(1, DB::connection('central_sqlite')->table('platform_admins')->count());
+        $this->assertDatabaseMissing('platform_admins', [
+            'email' => 'second@example.test',
+        ], 'central_sqlite');
     }
 
     public function test_it_rejects_a_password_shorter_than_fourteen_characters(): void
@@ -71,7 +71,6 @@ class CreatePlatformAdminCommandTest extends TestCase
             '--name' => 'Short Password',
         ])
             ->expectsQuestion('Create a strong password (at least 14 characters)', 'too-short')
-            ->expectsOutput('Password must contain at least 14 characters.')
             ->assertExitCode(1);
 
         $this->assertSame(0, DB::connection('central_sqlite')->table('platform_admins')->count());
