@@ -7,6 +7,7 @@ use App\Models\Platform\ProvisioningLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class TenantManagementController extends Controller
@@ -56,6 +57,49 @@ class TenantManagementController extends Controller
             ]);
 
         return view('platform.tenants.index', compact('tenants', 'auditLogs', 'tenantStats'));
+    }
+
+    public function show(string $tenant): View
+    {
+        $tenantRecord = DB::connection('central_sqlite')
+            ->table('tenants')
+            ->where('id', $tenant)
+            ->first();
+
+        abort_unless($tenantRecord, 404, 'School tenant not found.');
+
+        $metadata = json_decode($tenantRecord->data ?? '{}', true);
+        $metadataIsValid = is_array($metadata);
+
+        $registration = null;
+        if (Schema::connection('central_sqlite')->hasTable('school_registration_requests')) {
+            $registration = DB::connection('central_sqlite')
+                ->table('school_registration_requests')
+                ->where('tenant_id', $tenant)
+                ->latest('id')
+                ->first();
+        }
+
+        $subscriptions = collect();
+        if (Schema::connection('central_sqlite')->hasTable('subscriptions')) {
+            $subscriptions = DB::connection('central_sqlite')
+                ->table('subscriptions')
+                ->where('school_id', $tenant)
+                ->orderByDesc('starts_at')
+                ->get();
+        }
+
+        $school = (object) [
+            'id' => $tenantRecord->id,
+            'name' => $metadataIsValid ? ($metadata['name'] ?? 'Unnamed school') : 'Invalid tenant metadata',
+            'slug' => $metadataIsValid ? ($metadata['slug'] ?? null) : null,
+            'status' => $metadataIsValid ? ($metadata['status'] ?? 'active') : 'unknown',
+            'created_at' => $tenantRecord->created_at,
+            'updated_at' => $tenantRecord->updated_at,
+            'metadata_is_valid' => $metadataIsValid,
+        ];
+
+        return view('platform.tenants.show', compact('school', 'registration', 'subscriptions'));
     }
 
     public function suspend(string $tenant): RedirectResponse

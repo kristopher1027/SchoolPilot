@@ -51,7 +51,7 @@
             <tbody>
             @foreach($tenants as $tenant)
                 <tr>
-                    <td><strong>{{ $tenant->name }}</strong><div class="muted">Tenant ID: {{ $tenant->id }}</div></td>
+                    <td><strong><a href="{{ route('platform.tenants.show', $tenant->id) }}" style="color:#1768a8;text-decoration:none">{{ $tenant->name }}</a></strong><div class="muted">Tenant ID: {{ $tenant->id }}</div><div class="muted">View school details</div></td>
                     <td>/school/{{ $tenant->slug }}</td>
                     <td><span class="status {{ $tenant->status }}">{{ ucfirst($tenant->status) }}</span></td>
                     <td class="muted">{{ $tenant->suspended_at ? \Illuminate\Support\Carbon::parse($tenant->suspended_at)->format('d M Y, H:i') : '—' }}</td>
