@@ -1,0 +1,49 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+class SchoolAdminEmailActivationWorkflowTest extends TestCase
+{
+    public function test_administrator_activation_routes_are_signed_and_rate_limited(): void
+    {
+        $routes = file_get_contents(base_path('routes/web.php'));
+
+        $this->assertStringContainsString("name('school.admin.activate')", $routes);
+        $this->assertStringContainsString("Route::get('/admin/activate/{token}', [SchoolAdminActivationController::class, 'show'])", $routes);
+        $this->assertStringContainsString("Route::post('/admin/activate/{token}', [SchoolAdminActivationController::class, 'activate'])", $routes);
+        $this->assertStringContainsString("->middleware(['signed', 'throttle:10,1'])", $routes);
+        $this->assertStringContainsString("->middleware(['signed', 'throttle:5,1'])", $routes);
+    }
+
+    public function test_activation_tokens_are_hashed_expiring_single_use_and_tenant_scoped(): void
+    {
+        $service = file_get_contents(app_path('Services/SchoolAdminActivationInvitationService.php'));
+        $controller = file_get_contents(app_path('Http/Controllers/Tenant/SchoolAdminActivationController.php'));
+        $migration = file_get_contents(database_path('migrations/tenant/2026_12_20_000001_create_school_admin_activation_invitations_table.php'));
+
+        $this->assertStringContainsString("hash('sha256', \$token)", $service);
+        $this->assertStringContainsString("now()->addHours(48)", $service);
+        $this->assertStringContainsString("whereNull('used_at')", $service);
+        $this->assertStringContainsString("where('expires_at', '>', now())", $controller);
+        $this->assertStringContainsString("Hash::make(\$data['password'])", $controller);
+        $this->assertStringContainsString("'is_active' => true", $controller);
+        $this->assertStringContainsString("->whereNull('used_at')", $controller);
+        $this->assertStringContainsString("protected \$connection = 'tenant_sqlite'", file_get_contents(app_path('Models/Tenant/SchoolAdminActivationInvitation.php')));
+        $this->assertStringContainsString("constrained('users')->cascadeOnDelete()", $migration);
+    }
+
+    public function test_approved_school_provisioning_uses_activation_instead_of_exposing_temporary_passwords(): void
+    {
+        $command = file_get_contents(app_path('Console/Commands/SchoolCreateCommand.php'));
+        $review = file_get_contents(app_path('Http/Controllers/Platform/RegistrationReviewController.php'));
+
+        $this->assertStringContainsString('{--activation-email :', $command);
+        $this->assertStringContainsString("'is_active' => ! (bool) \$this->option('activation-email')", $command);
+        $this->assertStringContainsString("app(SchoolAdminActivationInvitationService::class)->send(\$admin, \$slug)", $command);
+        $this->assertStringContainsString("'--activation-email' => true", $review);
+        $this->assertStringContainsString('activation link has been emailed', $review);
+        $this->assertStringNotContainsString('temporary_password', $review);
+    }
+}

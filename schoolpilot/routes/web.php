@@ -37,6 +37,7 @@ use App\Http\Controllers\Tenant\SchoolWebsiteController;
 use App\Http\Controllers\Tenant\SchoolSettingsController;
 use App\Http\Controllers\Tenant\FirstLoginPasswordController;
 use App\Http\Controllers\Tenant\SchoolPasswordResetController;
+use App\Http\Controllers\Tenant\SchoolAdminActivationController;
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Middleware\EnsureActiveSubscription;
@@ -208,6 +209,13 @@ Route::post('/login', function (Request $request) {
 })->middleware('throttle:5,1');
 
 Route::prefix('school/{school}')->group(function () {
+        Route::get('/admin/activate/{token}', [SchoolAdminActivationController::class, 'show'])
+            ->where('token', '[A-Za-z0-9]+')
+            ->middleware(['signed', 'throttle:10,1'])
+            ->name('school.admin.activate');
+        Route::post('/admin/activate/{token}', [SchoolAdminActivationController::class, 'activate'])
+            ->where('token', '[A-Za-z0-9]+')
+            ->middleware(['signed', 'throttle:5,1']);
         Route::get('/password/reset/{token}', [SchoolPasswordResetController::class, 'showResetForm'])
             ->middleware(['signed', 'throttle:10,1'])
             ->name('school.password.reset');

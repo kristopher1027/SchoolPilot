@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Platform\ProvisioningLog;
 use App\Models\Platform\Tenant;
 use App\Models\Tenant\User;
+use App\Services\SchoolAdminActivationInvitationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,7 @@ class SchoolCreateCommand extends Command
         {email : Email address for the first school administrator}
         {--demo : Use the protected Render demo password from the environment}
         {--generated-password= : Internal generated password for approved platform provisioning}
+        {--activation-email : Send a secure first-login activation email instead of using a temporary password}
         {--contact-name= : Name of the first school administrator}
         {--school-type= : School category from the registration request}
         {--contact-phone= : School contact phone number}
@@ -73,7 +75,9 @@ class SchoolCreateCommand extends Command
             return self::FAILURE;
         }
 
-        if ($this->option('generated-password') !== null && $this->option('generated-password') !== false && $this->option('generated-password') !== '') {
+        if ($this->option('activation-email')) {
+            $password = Str::random(64);
+        } elseif ($this->option('generated-password') !== null && $this->option('generated-password') !== false && $this->option('generated-password') !== '') {
             $password = (string) $this->option('generated-password');
             if (strlen($password) < 12) {
                 $this->components->error('Generated administrator password must be at least 12 characters.');
@@ -186,7 +190,7 @@ class SchoolCreateCommand extends Command
                 'email' => $email,
                 'password' => Hash::make($password),
                 'role' => 'school_admin',
-                'is_active' => true,
+                'is_active' => ! (bool) $this->option('activation-email'),
                 'must_change_password' => ! (bool) $this->option('demo'),
             ]);
 
@@ -227,18 +231,31 @@ class SchoolCreateCommand extends Command
                 ]);
             }
 
+            if ($this->option('activation-email')) {
+                Config::set('database.connections.tenant_sqlite.database', $databasePath);
+                DB::purge('tenant_sqlite');
+                $admin = User::on('tenant_sqlite')->where('email', $email)->firstOrFail();
+                app(SchoolAdminActivationInvitationService::class)->send($admin, $slug);
+            }
+
             ProvisioningLog::create([
                 'school_id' => $tenant->id,
                 'action' => 'create',
                 'status' => 'success',
-                'notes' => 'School database, baseline data, and first administrator created.',
+                'notes' => $this->option('activation-email')
+                    ? 'School database created and first administrator activation invitation sent.'
+                    : 'School database, baseline data, and first administrator created.',
             ]);
 
             $this->components->info('School provisioned successfully.');
             $this->line('School URL path: /school/' . $slug);
             $this->line('Administrator email: ' . $email);
             $this->line('Database: database/tenants/' . $databaseName);
-            $this->warn('Deliver the temporary password to the administrator securely; it is not displayed or logged.');
+            if ($this->option('activation-email')) {
+                $this->info('A 48-hour administrator activation email has been sent.');
+            } else {
+                $this->warn('Deliver the temporary password to the administrator securely; it is not displayed or logged.');
+            }
 
             return self::SUCCESS;
         } catch (Throwable $exception) {
