@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Facades\\Artisan;
-use RuntimeException;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Artisan;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use RuntimeException;
 use ZipArchive;
 
 class RestoreSchoolPilotBackupCommand extends Command
@@ -42,8 +42,7 @@ class RestoreSchoolPilotBackupCommand extends Command
             return self::FAILURE;
         }
 
-        $parent = dirname($destination);
-        $realParent = realpath($parent);
+        $realParent = realpath(dirname($destination));
         if ($realParent === false || ! is_dir($realParent) || ! is_writable($realParent)) {
             $this->error('The restore destination parent must already exist and be writable.');
             return self::FAILURE;
@@ -84,7 +83,7 @@ class RestoreSchoolPilotBackupCommand extends Command
                 if ($entry === 'databases/central.sqlite') {
                     $relativeDestination = 'central.sqlite';
                     $databaseCount++;
-                } elseif (preg_match('/^databases\\/[a-zA-Z0-9_-]+\\.sqlite$/', $entry)) {
+                } elseif (preg_match('/^databases\/[a-zA-Z0-9_-]+\.sqlite$/', $entry)) {
                     $relativeDestination = 'tenants/'.substr($entry, strlen('databases/'));
                     $databaseCount++;
                 } elseif (str_starts_with($entry, 'public/')) {
@@ -149,7 +148,7 @@ class RestoreSchoolPilotBackupCommand extends Command
             $this->info('SQLite databases restored: '.$databaseCount.'; public files restored: '.$uploadCount);
             $this->warn('This is a recovery copy only. It has not been connected to the application or made live.');
             return self::SUCCESS;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             $this->error('Restore failed: '.$exception->getMessage());
             return self::FAILURE;
         } finally {
