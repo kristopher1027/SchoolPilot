@@ -1,15 +1,16 @@
 <?php
 
-namespace App\Services;
+namespace App\\Services;
 
-use App\Mail\SchoolAdminActivationMail;
-use App\Models\Tenant\SchoolAdminActivationInvitation;
-use App\Models\Tenant\User;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\URL;
-use Illuminate\Support\Str;
+use App\\Mail\\SchoolAdminActivationMail;
+use App\\Models\\Tenant\\SchoolAdminActivationInvitation;
+use App\\Models\\Tenant\\User;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Mail;
+use Illuminate\\Support\\Facades\\URL;
+use Illuminate\\Support\\Str;
 use InvalidArgumentException;
+use RuntimeException;
 
 class SchoolAdminActivationInvitationService
 {
@@ -18,6 +19,8 @@ class SchoolAdminActivationInvitationService
         if ($user->role !== 'school_admin' || $user->is_active) {
             throw new InvalidArgumentException('Only inactive school administrator accounts can receive an activation invitation.');
         }
+
+        $this->assertProductionMailerReady();
 
         $token = Str::random(64);
         $expiresAt = now()->addHours(48);
@@ -49,5 +52,53 @@ class SchoolAdminActivationInvitationService
             schoolName: (string) $schoolName,
             activationUrl: $activationUrl,
         ));
+    }
+
+    /**
+     * Prevent production provisioning from treating log-only mail transports as delivery.
+     */
+    public function assertProductionMailerReady(): void
+    {
+        if (! app()->environment('production')) {
+            return;
+        }
+
+        $defaultMailer = (string) config('mail.default');
+        $mailers = (array) config('mail.mailers', []);
+
+        if ($this->mailerUsesNonDeliveryTransport($defaultMailer, $mailers, [])) {
+            throw new RuntimeException(
+                'Production administrator activation requires a real email delivery mailer. '
+                . 'Configure SMTP, SES, Postmark, or Resend; log/array transports and failover chains containing them are not allowed.'
+            );
+        }
+    }
+
+    private function mailerUsesNonDeliveryTransport(string $name, array $mailers, array $visited): bool
+    {
+        if (isset($visited[$name])) {
+            return true;
+        }
+
+        $visited[$name] = true;
+        $mailer = $mailers[$name] ?? null;
+
+        if (! is_array($mailer)) {
+            return true;
+        }
+
+        $transport = $mailer['transport'] ?? null;
+
+        if (! is_string($transport) || $transport === '' || in_array($transport, ['log', 'array'], true)) {
+            return true;
+        }
+
+        foreach (($mailer['mailers'] ?? []) as $fallbackMailer) {
+            if (! is_string($fallbackMailer) || $this->mailerUsesNonDeliveryTransport($fallbackMailer, $mailers, $visited)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
