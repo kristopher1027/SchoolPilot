@@ -72,6 +72,7 @@ Route::prefix('platform')->name('platform.')->group(function () {
         Route::post('/registrations/{registration}/reject', [RegistrationReviewController::class, 'reject'])->name('registrations.reject');
         Route::post('/registrations/{registration}/provision', [RegistrationReviewController::class, 'provision'])->name('registrations.provision');
         Route::get('/tenants', [TenantManagementController::class, 'index'])->name('tenants.index');
+        Route::get('/tenants/{tenant}', [TenantManagementController::class, 'show'])->name('tenants.show');
         Route::get('/subscriptions', [SubscriptionManagementController::class, 'index'])->name('subscriptions.index');
         Route::post('/subscriptions', [SubscriptionManagementController::class, 'store'])->name('subscriptions.store');
         Route::post('/subscriptions/{subscription}/cancel', [SubscriptionManagementController::class, 'cancel'])->whereNumber('subscription')->name('subscriptions.cancel');
