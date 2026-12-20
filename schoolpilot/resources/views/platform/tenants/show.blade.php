@@ -69,6 +69,31 @@
             <div class="empty">No subscription records found for this school.</div>
         @endif
     </section>
+
+    <section class="panel">
+        <h2>School activity history</h2>
+        <p class="muted">Recent platform actions recorded for this school. This history is read-only.</p>
+        @if($auditLogs->isNotEmpty())
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Date and time</th><th>Action</th><th>Performed by</th><th>Result</th><th>Notes</th></tr></thead>
+                    <tbody>
+                    @foreach($auditLogs as $log)
+                        <tr>
+                            <td>{{ $log->created_at ? \Illuminate\Support\Carbon::parse($log->created_at)->format('d M Y, H:i') : 'Not available' }}</td>
+                            <td>{{ ucfirst(str_replace('_', ' ', $log->action)) }}</td>
+                            <td>{{ $log->performed_by_name ?? 'System / unknown administrator' }}</td>
+                            <td>{{ ucfirst($log->status) }}</td>
+                            <td>{{ $log->notes ?: '—' }}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @else
+            <div class="empty">No platform activity has been recorded for this school yet.</div>
+        @endif
+    </section>
 </main>
 </body>
 </html>

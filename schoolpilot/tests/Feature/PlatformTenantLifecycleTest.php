@@ -218,6 +218,16 @@ class PlatformTenantLifecycleTest extends TestCase
             'updated_at' => now(),
         ]);
 
+        DB::connection('central_sqlite')->table('provisioning_logs')->insert([
+            'school_id' => $tenantId,
+            'performed_by' => $admin->id,
+            'action' => 'provision',
+            'status' => 'success',
+            'notes' => 'School tenant provisioned successfully.',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         $this->actingAs($admin, 'platform')
             ->get('/platform/tenants/' . $tenantId)
             ->assertOk()
@@ -228,6 +238,9 @@ class PlatformTenantLifecycleTest extends TestCase
             ->assertSee('Subscription history')
             ->assertSee('Starter')
             ->assertSee('25,000.00')
+            ->assertSee('School activity history')
+            ->assertSee('School tenant provisioned successfully.')
+            ->assertSee('Platform Operator')
             ->assertDontSee('example-academy.sqlite');
     }
 

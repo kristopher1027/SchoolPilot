@@ -89,6 +89,24 @@ class TenantManagementController extends Controller
                 ->get();
         }
 
+        $auditLogs = collect();
+        if (Schema::connection('central_sqlite')->hasTable('provisioning_logs')) {
+            $auditLogs = DB::connection('central_sqlite')
+                ->table('provisioning_logs')
+                ->leftJoin('platform_admins', 'platform_admins.id', '=', 'provisioning_logs.performed_by')
+                ->where('provisioning_logs.school_id', $tenant)
+                ->orderByDesc('provisioning_logs.created_at')
+                ->orderByDesc('provisioning_logs.id')
+                ->limit(50)
+                ->get([
+                    'provisioning_logs.action',
+                    'provisioning_logs.status',
+                    'provisioning_logs.notes',
+                    'provisioning_logs.created_at',
+                    'platform_admins.name as performed_by_name',
+                ]);
+        }
+
         $school = (object) [
             'id' => $tenantRecord->id,
             'name' => $metadataIsValid ? ($metadata['name'] ?? 'Unnamed school') : 'Invalid tenant metadata',
@@ -99,7 +117,7 @@ class TenantManagementController extends Controller
             'metadata_is_valid' => $metadataIsValid,
         ];
 
-        return view('platform.tenants.show', compact('school', 'registration', 'subscriptions'));
+        return view('platform.tenants.show', compact('school', 'registration', 'subscriptions', 'auditLogs'));
     }
 
     public function suspend(string $tenant): RedirectResponse
