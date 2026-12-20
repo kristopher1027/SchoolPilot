@@ -80,7 +80,7 @@
                     <tbody>
                     @foreach($auditLogs as $log)
                         <tr>
-                            <td>{{ $log->created_at ? \\Illuminate\\Support\\Carbon::parse($log->created_at)->format('d M Y, H:i') : 'Not available' }}</td>
+                            <td>{{ $log->created_at ? \Illuminate\Support\Carbon::parse($log->created_at)->format('d M Y, H:i') : 'Not available' }}</td>
                             <td>{{ ucfirst(str_replace('_', ' ', $log->action)) }}</td>
                             <td>{{ $log->performed_by_name ?? 'System / unknown administrator' }}</td>
                             <td>{{ ucfirst($log->status) }}</td>
