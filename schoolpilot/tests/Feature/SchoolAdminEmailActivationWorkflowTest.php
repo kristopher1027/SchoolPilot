@@ -63,8 +63,8 @@ class SchoolAdminEmailActivationWorkflowTest extends TestCase
 
     public function test_production_rejects_failover_mailer_that_can_fall_back_to_logs(): void
     {
+        $this->app['env'] = 'production';
         config([
-            'app.env' => 'production',
             'mail.default' => 'failover',
             'mail.mailers.smtp' => ['transport' => 'smtp'],
             'mail.mailers.log' => ['transport' => 'log'],
@@ -80,8 +80,8 @@ class SchoolAdminEmailActivationWorkflowTest extends TestCase
 
     public function test_production_accepts_a_real_smtp_mailer(): void
     {
+        $this->app['env'] = 'production';
         config([
-            'app.env' => 'production',
             'mail.default' => 'smtp',
             'mail.mailers.smtp' => ['transport' => 'smtp'],
         ]);
