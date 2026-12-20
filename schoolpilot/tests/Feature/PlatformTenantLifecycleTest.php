@@ -51,9 +51,8 @@ class PlatformTenantLifecycleTest extends TestCase
         ]);
     }
 
-    private function createTenant(string $status = 'active'): string
+    private function createTenant(string $status = 'active', string $id = 'tenant-example-001'): string
     {
-        $id = 'tenant-example-001';
 
         DB::connection('central_sqlite')->table('tenants')->insert([
             'id' => $id,
@@ -124,6 +123,30 @@ class PlatformTenantLifecycleTest extends TestCase
 
         $row = DB::connection('central_sqlite')->table('tenants')->where('id', $tenantId)->first();
         $this->assertSame('active', json_decode($row->data, true)['status']);
+    }
+
+    public function test_tenant_overview_counts_active_suspended_and_invalid_tenants(): void
+    {
+        $admin = $this->createAdmin();
+        $this->createTenant('active', 'tenant-active-001');
+        $this->createTenant('suspended', 'tenant-suspended-002');
+
+        DB::connection('central_sqlite')->table('tenants')->insert([
+            'id' => 'tenant-invalid-003',
+            'data' => 'not-valid-json',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/tenants')
+            ->assertOk()
+            ->assertSee('Total schools')
+            ->assertSee('Active schools')
+            ->assertSee('Suspended schools')
+            ->assertSee('Other / needs review')
+            ->assertSee('>3</strong>', false)
+            ->assertSee('>1</strong>', false);
     }
 
     public function test_tenant_lifecycle_rejects_stale_or_repeated_status_changes(): void
