@@ -13,6 +13,16 @@ class TenantManagementController extends Controller
 {
     public function index(): View
     {
+        $tenantRows = DB::connection('central_sqlite')->table('tenants')->get(['data']);
+        $tenantStats = ['total' => $tenantRows->count(), 'active' => 0, 'suspended' => 0, 'other' => 0];
+
+        foreach ($tenantRows as $tenantRow) {
+            $metadata = json_decode($tenantRow->data ?? '{}', true);
+            $status = is_array($metadata) ? ($metadata['status'] ?? 'active') : 'unknown';
+            $bucket = in_array($status, ['active', 'suspended'], true) ? $status : 'other';
+            $tenantStats[$bucket]++;
+        }
+
         $tenants = DB::connection('central_sqlite')
             ->table('tenants')
             ->orderByDesc('created_at')
@@ -45,7 +55,7 @@ class TenantManagementController extends Controller
                 'platform_admins.name as performed_by_name',
             ]);
 
-        return view('platform.tenants.index', compact('tenants', 'auditLogs'));
+        return view('platform.tenants.index', compact('tenants', 'auditLogs', 'tenantStats'));
     }
 
     public function suspend(string $tenant): RedirectResponse
