@@ -78,6 +78,7 @@ Use the procedure in [Render deployment and release checklist](RENDER_DEPLOYMENT
 - A ZIP and its manifest are not sufficient evidence of recoverability; conduct a restore drill in an isolated environment.
 - Do not resize, detach, recreate, or replace a persistent disk before creating and verifying an off-host backup.
 - The current backup command is operator-invoked; recurring off-site backup automation is a separate operational task. After creating an archive, run `php artisan schoolpilot:backup:verify /absolute/path/to/backup.zip` before transferring it off-host. The verifier checks the ZIP structure, manifest file list, SHA-256 checksums, and SQLite `PRAGMA integrity_check` for every database snapshot. A successful verification is necessary but does not replace a restore drill in an isolated environment.
+- To rehearse recovery, run `php artisan schoolpilot:backup:restore /absolute/path/to/backup.zip --destination=/absolute/path/to/new-restore-directory` on a trusted machine or isolated service. The destination must be a new path whose parent already exists; the command refuses existing paths and any destination overlapping configured live database/upload directories. It verifies the archive first, stages the files privately, and publishes the completed restore with a directory rename. The resulting directory contains `central.sqlite`, `tenants/*.sqlite`, and `public/` uploads. It does not connect the restored files to the running application or replace live data.
 
 ## Operator checklist
 
@@ -87,7 +88,7 @@ Use the procedure in [Render deployment and release checklist](RENDER_DEPLOYMENT
 - [ ] Inspect actual Render disk capacity and free-space indicators independently.
 - [ ] Verify each backup archive with `schoolpilot:backup:verify` before off-host transfer.
 - [ ] Keep one known-good verified off-host backup.
-- [ ] Run restore drills in an isolated environment.
+- [ ] Run `schoolpilot:backup:restore` into a new isolated directory and inspect the restored databases and uploads.
 - [ ] Avoid deleting tenant data or SQLite sidecars as a quota remedy.
 - [ ] Revisit PostgreSQL and object storage before multi-instance scaling.
 
