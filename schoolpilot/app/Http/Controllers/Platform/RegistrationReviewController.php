@@ -11,7 +11,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class RegistrationReviewController extends Controller
@@ -71,7 +70,6 @@ class RegistrationReviewController extends Controller
         abort_unless($registration->status === 'approved', 409, 'Only approved registrations can be provisioned.');
         abort_if($registration->provisioned_at !== null, 409, 'This registration has already been provisioned.');
 
-        $temporaryPassword = Str::password(24);
         $exitCode = Artisan::call('school:create', [
             'name' => $registration->school_name,
             'slug' => $registration->school_slug,
@@ -96,13 +94,7 @@ class RegistrationReviewController extends Controller
         ])->save();
 
         return redirect()->route('platform.registrations.index', ['status' => 'approved'])
-            ->with('status', 'School provisioned. Copy the temporary administrator credentials now; they will only be shown once.')
-            ->with('provisioned_credentials', [
-                'school_name' => $registration->school_name,
-                'school_url' => url('/school/' . $registration->school_slug),
-                'email' => $registration->contact_email,
-                'temporary_password' => $temporaryPassword,
-            ]);
+            ->with('status', 'School provisioned. A secure 48-hour administrator activation link has been emailed to the registered contact address.');
     }
 
     public function reject(Request $request, SchoolRegistrationRequest $registration): RedirectResponse
