@@ -163,4 +163,72 @@ class PlatformTenantLifecycleTest extends TestCase
             json_decode(DB::connection('central_sqlite')->table('tenants')->where('id', $tenantId)->value('data'), true)['status']
         );
     }
+    public function test_platform_admin_can_view_school_details_without_opening_tenant_database(): void
+    {
+        $admin = $this->createAdmin('support');
+        $tenantId = $this->createTenant();
+
+        Schema::connection('central_sqlite')->create('school_registration_requests', function ($table): void {
+            $table->id();
+            $table->string('school_name');
+            $table->string('school_slug');
+            $table->string('school_type');
+            $table->string('contact_name');
+            $table->string('contact_email');
+            $table->string('contact_phone');
+            $table->string('school_address')->nullable();
+            $table->string('status');
+            $table->string('tenant_id')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::connection('central_sqlite')->create('subscriptions', function ($table): void {
+            $table->id();
+            $table->string('school_id');
+            $table->string('plan');
+            $table->decimal('amount', 12, 2);
+            $table->date('starts_at');
+            $table->date('ends_at');
+            $table->string('status');
+            $table->timestamps();
+        });
+
+        DB::connection('central_sqlite')->table('school_registration_requests')->insert([
+            'school_name' => 'Example Academy',
+            'school_slug' => 'example-academy',
+            'school_type' => 'secondary',
+            'contact_name' => 'Ada Example',
+            'contact_email' => 'ada@example.test',
+            'contact_phone' => '+2348000000000',
+            'school_address' => 'Port Harcourt',
+            'status' => 'approved',
+            'tenant_id' => $tenantId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::connection('central_sqlite')->table('subscriptions')->insert([
+            'school_id' => $tenantId,
+            'plan' => 'Starter',
+            'amount' => 25000,
+            'starts_at' => now()->toDateString(),
+            'ends_at' => now()->addYear()->toDateString(),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/tenants/' . $tenantId)
+            ->assertOk()
+            ->assertSee('Example Academy')
+            ->assertSee('Ada Example')
+            ->assertSee('ada@example.test')
+            ->assertSee('Port Harcourt')
+            ->assertSee('Subscription history')
+            ->assertSee('Starter')
+            ->assertSee('25,000.00')
+            ->assertDontSee('example-academy.sqlite');
+    }
+
 }
