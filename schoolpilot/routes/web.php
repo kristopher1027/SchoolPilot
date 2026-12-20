@@ -207,7 +207,7 @@ Route::post('/login', function (Request $request) {
         : redirect('/school/' . $match['slug']);
 })->middleware('throttle:5,1');
 
-Route::prefix('school/{school}')->group(function () {
+Route::prefix('school/{school}')->group(function () {\n        Route::get('/admin/activate/{token}', [SchoolAdminActivationController::class, 'show'])\n            ->where('token', '[A-Za-z0-9]+')\n            ->middleware(['signed', 'throttle:10,1'])\n            ->name('school.admin.activate');\n        Route::post('/admin/activate/{token}', [SchoolAdminActivationController::class, 'activate'])\n            ->where('token', '[A-Za-z0-9]+')\n            ->middleware(['signed', 'throttle:5,1']);
         Route::get('/password/reset/{token}', [SchoolPasswordResetController::class, 'showResetForm'])
             ->middleware(['signed', 'throttle:10,1'])
             ->name('school.password.reset');
