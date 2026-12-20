@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use App\\Models\\Platform\\PlatformAdmin;
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Facades\\Schema;
+use App\Models\Platform\PlatformAdmin;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class CreatePlatformAdminCommand extends Command
@@ -60,7 +60,7 @@ class CreatePlatformAdminCommand extends Command
             $connection->transaction(function () use ($connection, $name, $email, $password): void {
                 // Re-check inside the transaction so concurrent bootstrap attempts cannot both proceed.
                 if ($connection->table('platform_admins')->lockForUpdate()->exists()) {
-                    throw new \\RuntimeException('A platform administrator already exists. No account was created.');
+                    throw new \RuntimeException('A platform administrator already exists. No account was created.');
                 }
 
                 PlatformAdmin::query()->create([
