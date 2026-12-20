@@ -1,7 +1,7 @@
 <?php
 
-use App\\Http\\Controllers\\Platform\\PlatformAdminBootstrapController;
-use Illuminate\\Support\\Facades\\Route;
+use App\Http\Controllers\Platform\PlatformAdminBootstrapController;
+use Illuminate\Support\Facades\Route;
 
 Route::prefix('platform')->name('platform.')->group(function (): void {
     Route::get('/bootstrap', [PlatformAdminBootstrapController::class, 'create'])
