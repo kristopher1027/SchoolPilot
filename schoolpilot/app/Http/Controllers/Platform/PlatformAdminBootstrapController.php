@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Http\\Controllers\\Platform;
+namespace App\Http\Controllers\Platform;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\Platform\\PlatformAdmin;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Facades\\Schema;
-use Illuminate\\View\\View;
+use App\Http\Controllers\Controller;
+use App\Models\Platform\PlatformAdmin;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\View\View;
 
 class PlatformAdminBootstrapController extends Controller
 {
