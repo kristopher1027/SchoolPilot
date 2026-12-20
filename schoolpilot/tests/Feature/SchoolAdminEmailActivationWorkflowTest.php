@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Services\SchoolAdminActivationInvitationService;
+use RuntimeException;
 use Tests\TestCase;
 
 class SchoolAdminEmailActivationWorkflowTest extends TestCase
@@ -45,5 +47,60 @@ class SchoolAdminEmailActivationWorkflowTest extends TestCase
         $this->assertStringContainsString("'--activation-email' => true", $review);
         $this->assertStringContainsString('activation link has been emailed', $review);
         $this->assertStringNotContainsString('temporary_password', $review);
+    }
+
+    public function test_production_rejects_log_only_mailer(): void
+    {
+        $this->app['env'] = 'production';
+        config([
+            'mail.default' => 'log',
+            'mail.mailers.log' => ['transport' => 'log'],
+        ]);
+
+        $this->expectException(RuntimeException::class);
+        app(SchoolAdminActivationInvitationService::class)->assertProductionMailerReady();
+    }
+
+    public function test_production_rejects_failover_mailer_that_can_fall_back_to_logs(): void
+    {
+        $this->app['env'] = 'production';
+        config([
+            'mail.default' => 'failover',
+            'mail.mailers.smtp' => ['transport' => 'smtp'],
+            'mail.mailers.log' => ['transport' => 'log'],
+            'mail.mailers.failover' => [
+                'transport' => 'failover',
+                'mailers' => ['smtp', 'log'],
+            ],
+        ]);
+
+        $this->expectException(RuntimeException::class);
+        app(SchoolAdminActivationInvitationService::class)->assertProductionMailerReady();
+    }
+
+    public function test_production_accepts_a_real_smtp_mailer(): void
+    {
+        $this->app['env'] = 'production';
+        config([
+            'mail.default' => 'smtp',
+            'mail.mailers.smtp' => ['transport' => 'smtp'],
+        ]);
+
+        app(SchoolAdminActivationInvitationService::class)->assertProductionMailerReady();
+
+        $this->assertTrue(true);
+    }
+
+    public function test_non_production_can_use_log_mailer_for_local_development(): void
+    {
+        $this->app['env'] = 'local';
+        config([
+            'mail.default' => 'log',
+            'mail.mailers.log' => ['transport' => 'log'],
+        ]);
+
+        app(SchoolAdminActivationInvitationService::class)->assertProductionMailerReady();
+
+        $this->assertTrue(true);
     }
 }

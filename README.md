@@ -124,6 +124,22 @@ The project has a hosted demo:
 
 A demo environment is for evaluation and may not have the same persistence, capacity, or operational guarantees as a production school deployment.
 
+## Production email delivery
+
+School registration sends the first school administrator a 48-hour account activation link. A production deployment must use a real delivery mailer; Laravel's `log` and `array` mailers do not deliver messages.
+
+Configure the following Render environment variables with credentials from an email provider such as SMTP, Resend, Postmark, or Amazon SES:
+
+- `APP_ENV=production`
+- `APP_URL=https://your-schoolpilot-domain.example` (use the actual public HTTPS domain)
+- `MAIL_MAILER=smtp` (or a correctly configured supported provider)
+- `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, and `MAIL_PASSWORD` as supplied by the provider
+- `MAIL_SCHEME` as required by the provider (for example, `tls` or `smtps`)
+- `MAIL_FROM_ADDRESS` set to a verified sender address
+- `MAIL_FROM_NAME=SchoolPilot`
+
+Do not commit provider credentials. After changing Render environment variables, redeploy/restart the service so Laravel loads the updated configuration. Confirm delivery using a real test mailbox before approving school registrations. Production activation rejects log-only mail transports and failover chains that can silently fall back to logging.
+
 ## Development practices
 
 The project is developed incrementally, with emphasis on:
