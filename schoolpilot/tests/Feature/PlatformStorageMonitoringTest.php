@@ -180,7 +180,7 @@ class PlatformStorageMonitoringTest extends TestCase
             ->get('/platform/storage')
             ->assertOk()
             ->assertSee('Missing Status Academy')
-            ->assertSee('Invalid tenant metadata')
+            ->assertSee('Unnamed school')
             ->assertSee('Legacy Status Academy')
             ->assertSee('Unknown')
             ->assertSee('3 unknown / needs review');
