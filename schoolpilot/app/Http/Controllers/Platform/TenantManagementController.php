@@ -104,7 +104,7 @@ class TenantManagementController extends Controller
             ], 'activity_page')
             ->appends($request->query());
 
-        return view('platform.tenants.index', compact('tenants', 'auditLogs', 'tenantStats', 'search', 'statusFilter'));
+        return view('platform.tenants.index', compact('tenants', 'auditLogs', 'tenantStats', 'search', 'statusFilter', 'activitySearch', 'activityAction'));
     }
 
     public function show(string $tenant): View
