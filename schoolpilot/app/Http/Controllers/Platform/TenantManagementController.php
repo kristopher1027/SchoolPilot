@@ -64,22 +64,47 @@ class TenantManagementController extends Controller
             ];
         });
 
-        $auditLogs = DB::connection('central_sqlite')
+        $activityValidated = $request->validate([
+            'activity_q' => ['nullable', 'string', 'max:100'],
+            'activity_action' => ['nullable', 'in:all,suspend,activate'],
+        ]);
+        $activitySearch = trim($activityValidated['activity_q'] ?? '');
+        $activityAction = $activityValidated['activity_action'] ?? 'all';
+
+        $activityQuery = DB::connection('central_sqlite')
             ->table('provisioning_logs')
             ->leftJoin('platform_admins', 'platform_admins.id', '=', 'provisioning_logs.performed_by')
-            ->whereIn('provisioning_logs.action', ['suspend', 'activate'])
+            ->whereIn('provisioning_logs.action', ['suspend', 'activate']);
+
+        if ($activityAction !== 'all') {
+            $activityQuery->where('provisioning_logs.action', $activityAction);
+        }
+
+        if ($activitySearch !== '') {
+            $term = '%' . $activitySearch . '%';
+            $activityQuery->where(function ($query) use ($term): void {
+                $query->where('provisioning_logs.school_id', 'like', $term)
+                    ->orWhere('provisioning_logs.action', 'like', $term)
+                    ->orWhere('provisioning_logs.status', 'like', $term)
+                    ->orWhere('provisioning_logs.notes', 'like', $term)
+                    ->orWhere('platform_admins.name', 'like', $term);
+            });
+        }
+
+        $auditLogs = $activityQuery
             ->orderByDesc('provisioning_logs.created_at')
-            ->limit(15)
-            ->get([
+            ->orderByDesc('provisioning_logs.id')
+            ->paginate(15, [
                 'provisioning_logs.school_id',
                 'provisioning_logs.action',
                 'provisioning_logs.status',
                 'provisioning_logs.notes',
                 'provisioning_logs.created_at',
                 'platform_admins.name as performed_by_name',
-            ]);
+            ], 'activity_page')
+            ->appends($request->query());
 
-        return view('platform.tenants.index', compact('tenants', 'auditLogs', 'tenantStats', 'search', 'statusFilter'));
+        return view('platform.tenants.index', compact('tenants', 'auditLogs', 'tenantStats', 'search', 'statusFilter', 'activitySearch', 'activityAction'));
     }
 
     public function show(string $tenant): View
