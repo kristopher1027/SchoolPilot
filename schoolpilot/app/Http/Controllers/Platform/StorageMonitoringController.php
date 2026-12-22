@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -10,8 +12,14 @@ use Illuminate\View\View;
 
 class StorageMonitoringController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:all,active,suspended,unknown'],
+        ]);
+        $search = trim($validated['q'] ?? '');
+        $statusFilter = $validated['status'] ?? 'all';
         $today = now()->toDateString();
         $plans = DB::connection('central_sqlite')->table('subscription_plans')->get()->keyBy('code');
         $subscriptions = DB::connection('central_sqlite')->table('subscriptions')
