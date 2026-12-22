@@ -22,7 +22,22 @@
     </section>
     <section style="margin-top:28px">
         <h2>Recent tenant activity</h2>
-        <p>Latest school suspension and reactivation events.</p>
+        <p>School suspension and reactivation events. Search by school ID, administrator, action, result or notes.</p>
+        <form class="filters" method="GET" action="{{ route('platform.tenants.index') }}">
+            <label for="activity-search">Search activity
+                <input id="activity-search" type="search" name="activity_q" value="{{ $activitySearch }}" maxlength="100" placeholder="School ID, admin or notes">
+            </label>
+            <label for="activity-action">Action
+                <select id="activity-action" name="activity_action">
+                    <option value="all" @selected($activityAction === 'all')>All lifecycle actions</option>
+                    <option value="suspend" @selected($activityAction === 'suspend')>Suspensions</option>
+                    <option value="activate" @selected($activityAction === 'activate')>Reactivations</option>
+                </select>
+            </label>
+            <button type="submit">Filter activity</button>
+            @if($activitySearch !== '' || $activityAction !== 'all')<a href="{{ route('platform.tenants.index') }}">Clear</a>@endif
+        </form>
+        <p class="muted">Showing {{ $auditLogs->firstItem() ?? 0 }}–{{ $auditLogs->lastItem() ?? 0 }} of {{ $auditLogs->total() }} matching activity event(s).</p>
         <div class="table-wrap">
             @if($auditLogs->isNotEmpty())
                 <table>
@@ -40,7 +55,10 @@
                     </tbody>
                 </table>
             @else
-                <div class="empty">No tenant lifecycle activity has been recorded yet.</div>
+                <div class="empty">No tenant lifecycle activity matches these filters.</div>
+            @endif
+            @if($auditLogs->hasPages())
+                <div class="pagination">{{ $auditLogs->links() }}</div>
             @endif
         </div>
     </section>
