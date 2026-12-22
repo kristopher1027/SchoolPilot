@@ -110,7 +110,27 @@ class StorageMonitoringController extends Controller
             'schools_with_custom_or_unconfigured_quotas' => $rows->filter(fn (object $row): bool => $row->database_quota_bytes === null || $row->file_quota_bytes === null)->count(),
         ];
 
-        // Keep headline totals global while filtering only the visible school list.\n        $filteredRows = $rows->filter(function (object $row) use ($search, $statusFilter): bool {\n            $matchesSearch = $search === '' || str_contains(strtolower((string) $row->name), strtolower($search))\n                || str_contains(strtolower((string) $row->slug), strtolower($search))\n                || str_contains(strtolower((string) $row->id), strtolower($search));\n            $matchesStatus = $statusFilter === 'all' || $row->status === $statusFilter;\n\n            return $matchesSearch && $matchesStatus;\n        })->values();\n\n        $perPage = 20;\n        $page = LengthAwarePaginator::resolveCurrentPage();\n        $visibleRows = new LengthAwarePaginator(\n            $filteredRows->forPage($page, $perPage)->values(),\n            $filteredRows->count(),\n            $perPage,\n            $page,\n            ['path' => LengthAwarePaginator::resolveCurrentPath(), 'query' => $request->query()]\n        );\n\n        return view('platform.storage.index', compact('visibleRows', 'totals', 'search', 'statusFilter'));
+        // Keep headline totals global while filtering only the visible school list.
+        $filteredRows = $rows->filter(function (object $row) use ($search, $statusFilter): bool {
+            $matchesSearch = $search === '' || str_contains(strtolower((string) $row->name), strtolower($search))
+                || str_contains(strtolower((string) $row->slug), strtolower($search))
+                || str_contains(strtolower((string) $row->id), strtolower($search));
+            $matchesStatus = $statusFilter === 'all' || $row->status === $statusFilter;
+
+            return $matchesSearch && $matchesStatus;
+        })->values();
+
+        $perPage = 20;
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $visibleRows = new LengthAwarePaginator(
+            $filteredRows->forPage($page, $perPage)->values(),
+            $filteredRows->count(),
+            $perPage,
+            $page,
+            ['path' => LengthAwarePaginator::resolveCurrentPath(), 'query' => $request->query()]
+        );
+
+        return view('platform.storage.index', compact('visibleRows', 'totals', 'search', 'statusFilter'));
     }
 
     private function percentage(int $used, ?int $quota): ?int
