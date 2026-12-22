@@ -186,6 +186,52 @@ class PlatformStorageMonitoringTest extends TestCase
             ->assertSee('3 unknown / needs review');
     }
 
+    public function test_storage_monitoring_search_and_status_filters_work_together(): void
+    {
+        DB::connection('central_sqlite')->table('tenants')->insert([
+            'id' => 'monitor-filter-unknown',
+            'data' => json_encode([
+                'name' => 'Storage Review Academy',
+                'slug' => 'storage-review-academy',
+            ], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($this->createAdmin('developer'), 'platform')
+            ->get('/platform/storage?q=Storage&status=unknown')
+            ->assertOk()
+            ->assertSee('Storage Review Academy')
+            ->assertDontSee('Monitor Academy')
+            ->assertSee('name="q"', false)
+            ->assertSee('unknown / needs review');
+    }
+
+    public function test_storage_monitoring_paginates_school_rows(): void
+    {
+        $additionalTenants = [];
+        for ($index = 1; $index <= 21; $index++) {
+            $additionalTenants[] = [
+                'id' => 'monitor-page-' . $index,
+                'data' => json_encode([
+                    'name' => 'Page Academy ' . $index,
+                    'slug' => 'page-academy-' . $index,
+                    'status' => 'active',
+                ], JSON_THROW_ON_ERROR),
+                'created_at' => now()->addSeconds($index),
+                'updated_at' => now()->addSeconds($index),
+            ];
+        }
+
+        DB::connection('central_sqlite')->table('tenants')->insert($additionalTenants);
+
+        $this->actingAs($this->createAdmin('developer'), 'platform')
+            ->get('/platform/storage?page=2')
+            ->assertOk()
+            ->assertSee('Showing 21–22 of 22 matching schools')
+            ->assertSee('Previous');
+    }
+
     public function test_support_admin_can_view_storage_monitoring_read_only(): void
     {
         $this->actingAs($this->createAdmin('support'), 'platform')
