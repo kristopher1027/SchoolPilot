@@ -229,6 +229,37 @@ class PlatformTenantLifecycleTest extends TestCase
             ->assertDontSee('Needs Review Academy');
     }
 
+    public function test_platform_tenant_activity_can_be_searched_filtered_and_paginated(): void
+    {
+        $admin = $this->createAdmin();
+        $this->createTenant('active', 'tenant-activity-search');
+
+        for ($i = 1; $i <= 21; $i++) {
+            DB::connection('central_sqlite')->table('provisioning_logs')->insert([
+                'school_id' => 'tenant-activity-search',
+                'performed_by' => $admin->id,
+                'action' => $i % 2 === 0 ? 'activate' : 'suspend',
+                'status' => 'success',
+                'notes' => 'Lifecycle event number ' . $i,
+                'created_at' => now()->subMinutes($i),
+                'updated_at' => now()->subMinutes($i),
+            ]);
+        }
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/tenants?activity_page=2')
+            ->assertOk()
+            ->assertSee('Showing 16–21 of 21 matching activity event(s).')
+            ->assertSee('Next')
+            ->assertSee('Previous');
+
+        $this->get('/platform/tenants?activity_action=suspend&activity_q=Lifecycle+event+number+3')
+            ->assertOk()
+            ->assertSee('Lifecycle event number 3')
+            ->assertSee('Showing 1–1 of 1 matching activity event(s).')
+            ->assertDontSee('Lifecycle event number 2');
+    }
+
     public function test_platform_admin_can_view_school_details_without_opening_tenant_database(): void
     {
         $admin = $this->createAdmin('support');
