@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TenantManagementController extends Controller
 {
@@ -102,6 +103,72 @@ class TenantManagementController extends Controller
             'tenants', 'auditLogs', 'tenantStats', 'search', 'statusFilter',
             'activitySearch', 'activityAction'
         ));
+    }
+
+    public function exportActivity(Request $request): StreamedResponse
+    {
+        $validated = $request->validate([
+            'activity_q' => ['nullable', 'string', 'max:100'],
+            'activity_action' => ['nullable', 'in:all,suspend,activate'],
+        ]);
+
+        $activitySearch = trim($validated['activity_q'] ?? '');
+        $activityAction = $validated['activity_action'] ?? 'all';
+        $query = DB::connection('central_sqlite')
+            ->table('provisioning_logs')
+            ->leftJoin('platform_admins', 'platform_admins.id', '=', 'provisioning_logs.performed_by')
+            ->whereIn('provisioning_logs.action', ['suspend', 'activate']);
+
+        if ($activityAction !== 'all') {
+            $query->where('provisioning_logs.action', $activityAction);
+        }
+
+        if ($activitySearch !== '') {
+            $term = '%' . $activitySearch . '%';
+            $query->where(function ($builder) use ($term): void {
+                $builder->where('provisioning_logs.school_id', 'like', $term)
+                    ->orWhere('platform_admins.name', 'like', $term);
+            });
+        }
+
+        $filename = 'schoolpilot-tenant-activity-' . now()->format('Ymd-His') . '.csv';
+
+        return response()->streamDownload(function () use ($query): void {
+            $output = fopen('php://output', 'w');
+            fputcsv($output, ['Date', 'School ID', 'Action', 'Administrator', 'Result', 'Notes']);
+
+            $query->orderByDesc('provisioning_logs.created_at')
+                ->orderByDesc('provisioning_logs.id')
+                ->select([
+                    'provisioning_logs.created_at',
+                    'provisioning_logs.school_id',
+                    'provisioning_logs.action',
+                    'platform_admins.name as performed_by_name',
+                    'provisioning_logs.status',
+                    'provisioning_logs.notes',
+                ])
+                ->chunk(500, function ($logs) use ($output): void {
+                    foreach ($logs as $log) {
+                        $values = [
+                            $log->created_at,
+                            $log->school_id,
+                            $log->action,
+                            $log->performed_by_name ?? 'Unknown administrator',
+                            $log->status,
+                            $log->notes ?? '',
+                        ];
+                        fputcsv($output, array_map(function ($value) {
+                            if (! is_string($value) || $value === '') {
+                                return $value;
+                            }
+
+                            return in_array($value[0], ['=', '+', '@', '-', "\t", "\r"], true) ? "'" . $value : $value;
+                        }, $values));
+                    }
+                });
+
+            fclose($output);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function show(string $tenant): View
