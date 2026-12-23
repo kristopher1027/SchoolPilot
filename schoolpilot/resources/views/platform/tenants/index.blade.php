@@ -37,6 +37,7 @@
                 </select>
             </label>
             <button type="submit">Filter activity</button>
+            <a href="{{ route('platform.tenants.activity.export', request()->only('activity_q', 'activity_action')) }}">Export CSV</a>
             <a href="{{ route('platform.tenants.index', ['q' => $search, 'status' => $statusFilter]) }}">Clear</a>
         </form>
         <div class="table-wrap">
