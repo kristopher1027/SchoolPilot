@@ -311,6 +311,43 @@ class PlatformTenantLifecycleTest extends TestCase
     }
 
 
+    public function test_platform_tenant_activity_export_respects_filters_and_escapes_csv_formulas(): void
+    {
+        $admin = $this->createAdmin();
+        DB::connection('central_sqlite')->table('provisioning_logs')->insert([
+            [
+                'school_id' => 'tenant-export-301',
+                'performed_by' => $admin->id,
+                'action' => 'suspend',
+                'status' => 'success',
+                'notes' => '=HYPERLINK("https://example.test")',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'school_id' => 'tenant-export-302',
+                'performed_by' => $admin->id,
+                'action' => 'activate',
+                'status' => 'success',
+                'notes' => 'Unrelated activity.',
+                'created_at' => now()->subMinute(),
+                'updated_at' => now()->subMinute(),
+            ],
+        ]);
+
+        $response = $this->actingAs($admin, 'platform')
+            ->get('/platform/tenants/activity/export?activity_q=tenant-export-301&activity_action=suspend')
+            ->assertOk()
+            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+
+        $csv = $response->streamedContent();
+
+        $this->assertStringContainsString('tenant-export-301', $csv);
+        $this->assertStringContainsString("'=HYPERLINK", $csv);
+        $this->assertStringNotContainsString('tenant-export-302', $csv);
+        $this->assertStringNotContainsString('Unrelated activity.', $csv);
+    }
+
     public function test_platform_tenant_activity_can_be_searched_and_filtered_separately(): void
     {
         $admin = $this->createAdmin();
