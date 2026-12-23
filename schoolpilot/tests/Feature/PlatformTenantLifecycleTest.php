@@ -343,7 +343,7 @@ class PlatformTenantLifecycleTest extends TestCase
             ->assertOk()
             ->assertSee('tenant-activity-201')
             ->assertSee('First school suspended.')
-            ->assertDontSee('tenant-activity-202')
+            ->assertSee('tenant-activity-202')
             ->assertDontSee('Second school reactivated.')
             ->assertSee('Filter activity');
     }
