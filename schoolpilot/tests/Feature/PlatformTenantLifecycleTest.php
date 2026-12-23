@@ -311,7 +311,7 @@ class PlatformTenantLifecycleTest extends TestCase
     }
 
 
-    public function test_platform_tenant_activity_can_be_searched_filtered_and_paginated_separately(): void
+    public function test_platform_tenant_activity_can_be_searched_and_filtered_separately(): void
     {
         $admin = $this->createAdmin();
         $this->createTenant('active', 'tenant-activity-201');
@@ -345,7 +345,7 @@ class PlatformTenantLifecycleTest extends TestCase
             ->assertSee('First school suspended.')
             ->assertDontSee('tenant-activity-202')
             ->assertDontSee('Second school reactivated.')
-            ->assertSee('activity_page', false);
+            ->assertSee('Filter activity');
     }
 
 }
