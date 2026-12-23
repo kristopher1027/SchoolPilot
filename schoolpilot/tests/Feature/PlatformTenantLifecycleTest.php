@@ -310,4 +310,42 @@ class PlatformTenantLifecycleTest extends TestCase
             ->assertDontSee('example-academy.sqlite');
     }
 
+
+    public function test_platform_tenant_activity_can_be_searched_and_filtered_separately(): void
+    {
+        $admin = $this->createAdmin();
+        $this->createTenant('active', 'tenant-activity-201');
+        $this->createTenant('active', 'tenant-activity-202');
+
+        DB::connection('central_sqlite')->table('provisioning_logs')->insert([
+            [
+                'school_id' => 'tenant-activity-201',
+                'performed_by' => $admin->id,
+                'action' => 'suspend',
+                'status' => 'success',
+                'notes' => 'First school suspended.',
+                'created_at' => now()->subMinute(),
+                'updated_at' => now()->subMinute(),
+            ],
+            [
+                'school_id' => 'tenant-activity-202',
+                'performed_by' => $admin->id,
+                'action' => 'activate',
+                'status' => 'success',
+                'notes' => 'Second school reactivated.',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/tenants?activity_q=tenant-activity-201&activity_action=suspend')
+            ->assertOk()
+            ->assertSee('tenant-activity-201')
+            ->assertSee('First school suspended.')
+            ->assertSee('tenant-activity-202')
+            ->assertDontSee('Second school reactivated.')
+            ->assertSee('Filter activity');
+    }
+
 }

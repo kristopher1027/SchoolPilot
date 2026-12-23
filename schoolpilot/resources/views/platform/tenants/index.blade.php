@@ -22,11 +22,27 @@
     </section>
     <section style="margin-top:28px">
         <h2>Recent tenant activity</h2>
-        <p>Latest school suspension and reactivation events.</p>
+        <p>Search and review recent school suspension and reactivation events.</p>
+        <form class="filters" method="GET" action="{{ route('platform.tenants.index') }}">
+            <input type="hidden" name="q" value="{{ $search }}">
+            <input type="hidden" name="status" value="{{ $statusFilter }}">
+            <label for="activity-search">School ID or administrator
+                <input id="activity-search" type="search" name="activity_q" value="{{ $activitySearch }}" maxlength="100" placeholder="Search school ID or admin name">
+            </label>
+            <label for="activity-action">Activity
+                <select id="activity-action" name="activity_action">
+                    <option value="all" @selected($activityAction === 'all')>All lifecycle actions</option>
+                    <option value="suspend" @selected($activityAction === 'suspend')>Suspensions</option>
+                    <option value="activate" @selected($activityAction === 'activate')>Reactivations</option>
+                </select>
+            </label>
+            <button type="submit">Filter activity</button>
+            <a href="{{ route('platform.tenants.index', ['q' => $search, 'status' => $statusFilter]) }}">Clear</a>
+        </form>
         <div class="table-wrap">
             @if($auditLogs->isNotEmpty())
                 <table>
-                    <thead><tr><th>When</th><th>School ID</th><th>Action</th><th>Performed by</th><th>Result</th></tr></thead>
+                    <thead><tr><th>When</th><th>School ID</th><th>Action</th><th>Performed by</th><th>Result</th><th>Notes</th></tr></thead>
                     <tbody>
                     @foreach($auditLogs as $log)
                         <tr>
@@ -35,12 +51,14 @@
                             <td>{{ ucfirst($log->action) }}</td>
                             <td>{{ $log->performed_by_name ?? 'Unknown administrator' }}</td>
                             <td>{{ ucfirst($log->status) }}</td>
+                            <td>{{ $log->notes ?? '—' }}</td>
                         </tr>
                     @endforeach
                     </tbody>
                 </table>
+                <div class="pagination">{{ $auditLogs->links() }}</div>
             @else
-                <div class="empty">No tenant lifecycle activity has been recorded yet.</div>
+                <div class="empty">No tenant activity matches these filters.</div>
             @endif
         </div>
     </section>
