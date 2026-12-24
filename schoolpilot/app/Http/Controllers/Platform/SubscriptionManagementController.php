@@ -11,8 +11,14 @@ use Illuminate\View\View;
 
 class SubscriptionManagementController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $search = trim((string) $request->query('q', ''));
+        abort_if(mb_strlen($search) > 100, 404);
+
+        $status = $request->query('status', 'all');
+        abort_unless(in_array($status, ['all', 'active', 'expired', 'cancelled'], true), 404);
+
         $tenantRows = DB::connection('central_sqlite')->table('tenants')->orderBy('id')->get();
         $tenants = $tenantRows->map(function (object $tenant): object {
             $metadata = json_decode($tenant->data ?? '{}', true);
@@ -24,17 +30,36 @@ class SubscriptionManagementController extends Controller
         });
 
         $schoolNames = $tenants->keyBy('id')->map(fn (object $tenant) => $tenant->name);
-        $subscriptions = DB::connection('central_sqlite')
-            ->table('subscriptions')
+        $matchingSchoolIds = $schoolNames
+            ->filter(fn (string $name): bool => $search !== '' && stripos($name, $search) !== false)
+            ->keys()
+            ->all();
+
+        $subscriptionQuery = DB::connection('central_sqlite')->table('subscriptions');
+        if ($status !== 'all') {
+            $subscriptionQuery->where('status', $status);
+        }
+
+        if ($search !== '') {
+            $subscriptionQuery->where(function ($query) use ($search, $matchingSchoolIds): void {
+                $query->where('school_id', 'like', '%' . $search . '%')
+                    ->orWhere('plan', 'like', '%' . $search . '%')
+                    ->orWhereIn('school_id', $matchingSchoolIds);
+            });
+        }
+
+        $subscriptions = $subscriptionQuery
             ->orderByDesc('created_at')
-            ->paginate(25);
+            ->orderByDesc('id')
+            ->paginate(25)
+            ->withQueryString();
 
         $subscriptions->getCollection()->transform(function (object $subscription) use ($schoolNames): object {
             $subscription->school_name = $schoolNames->get($subscription->school_id, 'Unknown school');
             return $subscription;
         });
 
-        return view('platform.subscriptions.index', compact('tenants', 'subscriptions'));
+        return view('platform.subscriptions.index', compact('tenants', 'subscriptions', 'search', 'status'));
     }
 
     public function store(Request $request): RedirectResponse
