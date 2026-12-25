@@ -25,9 +25,20 @@
         </section>
     @endif
 
+    <form method="GET" action="{{ route('platform.registrations.index') }}" style="display:flex;gap:10px;flex-wrap:wrap;margin:18px 0">
+        <input type="hidden" name="status" value="{{ $status }}">
+        <label style="flex:1;min-width:220px">
+            <span class="muted">Search school, slug, contact name, email or phone</span>
+            <input type="search" name="q" value="{{ $search }}" maxlength="100" placeholder="Enter school or contact details" style="display:block;width:100%;padding:11px;border:1px solid #ccd7e2;border-radius:8px;font:inherit">
+        </label>
+        <div style="display:flex;gap:8px;align-items:end">
+            <button type="submit" style="background:#1768a8;color:white">Search</button>
+            <a class="btn" href="{{ route('platform.registrations.index', ['status'=>$status]) }}" style="background:#e8eef4;color:#29445e">Reset</a>
+        </div>
+    </form>
     <nav class="tabs">
         @foreach(['pending'=>'Pending','approved'=>'Approved','rejected'=>'Rejected','all'=>'All requests'] as $key=>$label)
-            <a class="{{ $status === $key ? 'active' : '' }}" href="{{ route('platform.registrations.index', ['status'=>$key]) }}">{{ $label }}</a>
+            <a class="{{ $status === $key ? 'active' : '' }}" href="{{ route('platform.registrations.index', array_filter(['status'=>$key, 'q'=>$search])) }}">{{ $label }}</a>
         @endforeach
     </nav>
     <div class="table-wrap">
@@ -65,7 +76,10 @@
             @endforeach
             </tbody>
         </table>
-        <div class="pagination">{{ $registrations->links() }}</div>
+        <div class="pagination">
+            <div class="muted">Showing {{ $registrations->firstItem() ?? 0 }}–{{ $registrations->lastItem() ?? 0 }} of {{ $registrations->total() }} matching requests.</div>
+            {{ $registrations->links() }}
+        </div>
         @else
             <div class="empty">No {{ $status === 'all' ? '' : $status }} registration requests found.</div>
         @endif
