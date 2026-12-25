@@ -20,13 +20,23 @@ class RegistrationReviewController extends Controller
         $status = $request->query('status', 'pending');
         abort_unless(in_array($status, ['pending', 'approved', 'rejected', 'all'], true), 404);
 
+        $search = trim((string) $request->query('q', ''));
+        abort_if(mb_strlen($search) > 100, 404);
+
         $registrations = SchoolRegistrationRequest::query()
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($matches) use ($search): void {
+                    foreach (['school_name', 'school_slug', 'contact_name', 'contact_email', 'contact_phone'] as $column) {
+                        $matches->orWhere($column, 'like', '%' . $search . '%');
+                    }
+                });
+            })
             ->latest()
             ->paginate(20)
             ->withQueryString();
 
-        return view('platform.registrations.index', compact('registrations', 'status'));
+        return view('platform.registrations.index', compact('registrations', 'status', 'search'));
     }
 
     public function approve(Request $request, SchoolRegistrationRequest $registration): RedirectResponse
