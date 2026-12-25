@@ -184,4 +184,41 @@ class PlatformRegistrationReviewTest extends TestCase
             'status' => 'rejected',
         ], 'central_sqlite');
     }
+
+    public function test_registration_list_can_search_school_and_contact_fields_with_status_filter(): void
+    {
+        $admin = $this->createPlatformAdmin();
+        $registrationId = $this->createRegistration();
+
+        DB::connection('central_sqlite')->table('school_registration_requests')->insert([
+            'school_name' => 'Riverside College',
+            'school_slug' => 'riverside-college',
+            'school_type' => 'secondary',
+            'contact_name' => 'Another Contact',
+            'contact_email' => 'another@example.test',
+            'contact_phone' => '+2348098765432',
+            'status' => 'approved',
+            'created_at' => now()->subMinute(),
+            'updated_at' => now()->subMinute(),
+        ]);
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/registrations?status=pending&q=owner%40example.test')
+            ->assertOk()
+            ->assertSee('Example Academy')
+            ->assertDontSee('Riverside College')
+            ->assertSee('name="q" value="owner@example.test"', false)
+            ->assertSee('name="status" value="pending"', false)
+            ->assertSee('Showing 1–1 of 1 matching requests.');
+    }
+
+    public function test_registration_search_rejects_queries_longer_than_one_hundred_characters(): void
+    {
+        $admin = $this->createPlatformAdmin();
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/registrations?q=' . str_repeat('a', 101))
+            ->assertNotFound();
+    }
+
 }
