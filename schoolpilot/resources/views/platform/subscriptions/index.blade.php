@@ -16,6 +16,26 @@
     <nav class="links"><a href="{{ route('platform.tenants.index') }}">School tenants</a><a href="{{ route('platform.registrations.index') }}">Registration requests</a><a href="{{ route('platform.subscription-plans.index') }}">Subscription plans</a><a href="{{ route('platform.storage.index') }}">Storage monitoring</a></nav>
     @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
 
+    <section class="panel">
+        <h2>Find subscriptions</h2>
+        <form method="GET" action="{{ route('platform.subscriptions.index') }}" class="form-grid" style="grid-template-columns:2fr 1fr auto">
+            <label>Search school, tenant ID, or plan
+                <input type="search" name="q" value="{{ $search }}" maxlength="100" placeholder="e.g. Greenfield or Standard">
+            </label>
+            <label>Status
+                <select name="status">
+                    @foreach(['all'=>'All statuses','active'=>'Active','expired'=>'Expired','cancelled'=>'Cancelled'] as $value=>$label)
+                        <option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <div style="display:flex;gap:8px;align-items:end">
+                <button class="primary" type="submit">Apply filters</button>
+                <a class="btn" href="{{ route('platform.subscriptions.index') }}" style="background:#e8eef4;color:#29445e">Reset</a>
+            </div>
+        </form>
+    </section>
+
     @if(auth('platform')->user()->role === 'developer')
     <section class="panel">
         <h2>Assign a subscription</h2>
@@ -46,6 +66,7 @@
 
     <section>
         <h2>Subscription history</h2>
+        <p class="muted">Showing {{ $subscriptions->firstItem() ?? 0 }}–{{ $subscriptions->lastItem() ?? 0 }} of {{ $subscriptions->total() }} matching subscriptions.</p>
         <div class="table-wrap">
             @if($subscriptions->isNotEmpty())
             <table>

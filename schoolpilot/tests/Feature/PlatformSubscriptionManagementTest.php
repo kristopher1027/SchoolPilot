@@ -368,4 +368,52 @@ class PlatformSubscriptionManagementTest extends TestCase
         ])->assertForbidden();
     }
 
+
+    public function test_subscription_history_search_and_status_filters_work_together(): void
+    {
+        $admin = $this->createAdmin();
+        $tenantId = $this->createTenant();
+
+        DB::connection('central_sqlite')->table('subscriptions')->insert([
+            [
+                'school_id' => $tenantId,
+                'plan' => 'Premium',
+                'amount' => 50000,
+                'starts_at' => now()->toDateString(),
+                'ends_at' => now()->addYear()->toDateString(),
+                'status' => 'active',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'school_id' => $tenantId,
+                'plan' => 'Basic',
+                'amount' => 10000,
+                'starts_at' => now()->subYear()->toDateString(),
+                'ends_at' => now()->subMonth()->toDateString(),
+                'status' => 'expired',
+                'created_at' => now()->subMinute(),
+                'updated_at' => now()->subMinute(),
+            ],
+        ]);
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/subscriptions?q=Premium&status=active')
+            ->assertOk()
+            ->assertSee('Premium')
+            ->assertSee('Subscription Academy')
+            ->assertDontSee('Basic')
+            ->assertSee('name="q" value="Premium"', false)
+            ->assertSee('value="active" selected', false);
+    }
+
+    public function test_subscription_history_rejects_unknown_status_filters(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/subscriptions?status=pending')
+            ->assertNotFound();
+    }
+
 }
