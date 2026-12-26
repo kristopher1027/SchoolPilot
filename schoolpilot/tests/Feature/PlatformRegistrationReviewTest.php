@@ -185,6 +185,50 @@ class PlatformRegistrationReviewTest extends TestCase
         ], 'central_sqlite');
     }
 
+    public function test_developer_can_view_registration_details(): void
+    {
+        $admin = $this->createPlatformAdmin();
+        $registrationId = $this->createRegistration();
+
+        DB::connection('central_sqlite')->table('school_registration_requests')
+            ->where('id', $registrationId)
+            ->update([
+                'school_address' => '12 Unity Road, Ibadan',
+                'review_notes' => 'Documents received for review.',
+            ]);
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/registrations/' . $registrationId)
+            ->assertOk()
+            ->assertSee('Example Academy')
+            ->assertSee('owner@example.test')
+            ->assertSee('12 Unity Road, Ibadan')
+            ->assertSee('Documents received for review.')
+            ->assertSee('Back to registrations');
+    }
+
+    public function test_support_admin_can_view_registration_details_without_review_actions(): void
+    {
+        $admin = $this->createPlatformAdmin('support');
+        $registrationId = $this->createRegistration();
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/registrations/' . $registrationId)
+            ->assertOk()
+            ->assertSee('Example Academy')
+            ->assertDontSee('Approve & provision')
+            ->assertDontSee('Reject request');
+    }
+
+    public function test_registration_detail_returns_not_found_for_unknown_request(): void
+    {
+        $admin = $this->createPlatformAdmin();
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/registrations/9999')
+            ->assertNotFound();
+    }
+
     public function test_registration_list_can_search_school_and_contact_fields_with_status_filter(): void
     {
         $admin = $this->createPlatformAdmin();
