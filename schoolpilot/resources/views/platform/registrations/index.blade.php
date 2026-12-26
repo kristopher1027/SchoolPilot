@@ -48,7 +48,7 @@
             <tbody>
             @foreach($registrations as $registration)
                 <tr>
-                    <td><strong>{{ $registration->school_name }}</strong><div class="muted">/school/{{ $registration->school_slug }}</div><div class="muted">{{ $registration->school_address ?: 'Address not provided' }}</div></td>
+                    <td><strong><a href="{{ route('platform.registrations.show', $registration) }}" style="color:#1768a8;text-decoration:none">{{ $registration->school_name }}</a></strong><div class="muted">/school/{{ $registration->school_slug }}</div><div class="muted">{{ $registration->school_address ?: 'Address not provided' }}</div></td>
                     <td>{{ $registration->contact_name }}<div class="muted">{{ $registration->contact_email }}</div><div class="muted">{{ $registration->contact_phone }}</div></td>
                     <td>{{ str($registration->school_type)->replace('_',' ')->title() }}</td>
                     <td>{{ $registration->created_at?->format('d M Y, H:i') }}</td>
