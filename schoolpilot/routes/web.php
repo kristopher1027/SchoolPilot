@@ -68,6 +68,7 @@ Route::prefix('platform')->name('platform.')->group(function () {
     Route::middleware('auth:platform')->group(function () {
         Route::post('/logout', [PlatformAuthController::class, 'destroy'])->name('logout');
         Route::get('/registrations', [RegistrationReviewController::class, 'index'])->name('registrations.index');
+        Route::get('/registrations/{registration}', [RegistrationReviewController::class, 'show'])->name('registrations.show');
         Route::post('/registrations/{registration}/approve', [RegistrationReviewController::class, 'approve'])->name('registrations.approve');
         Route::post('/registrations/{registration}/reject', [RegistrationReviewController::class, 'reject'])->name('registrations.reject');
         Route::post('/registrations/{registration}/provision', [RegistrationReviewController::class, 'provision'])->name('registrations.provision');
@@ -147,8 +148,7 @@ Route::post('/login', function (Request $request) {
         }
     }
 
-    // Keep support for the original Greenfield demo database before it is
-    // added to the central tenant registry.
+    // Keep support for the original Greenfield demo database before it is    // added to the central tenant registry.
     if (! collect($registeredTenants)->contains(function ($tenant) {
         $metadata = json_decode($tenant->data ?? '{}', true);
         return is_array($metadata) && ($metadata['slug'] ?? null) === 'greenfield';
@@ -297,8 +297,7 @@ Route::prefix('school/{school}')->group(function () {
                 Route::post('/website/pages', [SchoolWebsiteController::class, 'storePage']);
                 Route::put('/website/pages/{page}', [SchoolWebsiteController::class, 'updatePage'])->whereNumber('page');
                 Route::post('/website/pages/{page}/status', [SchoolWebsiteController::class, 'updatePageStatus'])->whereNumber('page');
-                Route::post('/website/news', [SchoolWebsiteController::class, 'storePost']);
-                Route::put('/website/news/{post}', [SchoolWebsiteController::class, 'updatePost'])->whereNumber('post');
+                Route::post('/website/news', [SchoolWebsiteController::class, 'storePost']);                Route::put('/website/news/{post}', [SchoolWebsiteController::class, 'updatePost'])->whereNumber('post');
                 Route::post('/website/gallery', [SchoolWebsiteController::class, 'storeGalleryItem']);
                 Route::post('/website/gallery/{item}/status', [SchoolWebsiteController::class, 'updateGalleryStatus'])->whereNumber('item');
                 Route::post('/website/news/{post}/status', [SchoolWebsiteController::class, 'updatePostStatus'])->whereNumber('post');
@@ -447,8 +446,7 @@ Route::prefix('school/{school}')->group(function () {
 
             Route::middleware(RoleMiddleware::class . ':principal,vice_principal,dean,hod,class_teacher,subject_teacher,bursar,school_admin')->group(function () {
                 Route::get('/payroll/payslips', [PayrollController::class, 'payslips']);
-                Route::get('/payroll/payslips/{item}', [PayrollController::class, 'payslip'])->whereNumber('item');
-            });
+                Route::get('/payroll/payslips/{item}', [PayrollController::class, 'payslip'])->whereNumber('item');            });
 
             Route::middleware(RoleMiddleware::class . ':school_admin,principal,bursar')->group(function () {
                 Route::get('/expenses', [ExpenseController::class, 'index']);
