@@ -39,6 +39,11 @@ class RegistrationReviewController extends Controller
         return view('platform.registrations.index', compact('registrations', 'status', 'search'));
     }
 
+    public function show(SchoolRegistrationRequest $registration): View
+    {
+        return view('platform.registrations.show', compact('registration'));
+    }
+
     public function approve(Request $request, SchoolRegistrationRequest $registration): RedirectResponse
     {
         $this->authorizeReview();
