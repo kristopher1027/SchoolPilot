@@ -36,6 +36,9 @@
             <a class="btn" href="{{ route('platform.registrations.index', ['status'=>$status]) }}" style="background:#e8eef4;color:#29445e">Reset</a>
         </div>
     </form>
+    <div style="display:flex;justify-content:flex-end;margin:-8px 0 14px">
+        <a class="btn" href="{{ route('platform.registrations.export', array_filter(['status'=>$status, 'q'=>$search])) }}" style="background:#087f62;color:white">Export matching CSV</a>
+    </div>
     <nav class="tabs">
         @foreach(['pending'=>'Pending','approved'=>'Approved','rejected'=>'Rejected','all'=>'All requests'] as $key=>$label)
             <a class="{{ $status === $key ? 'active' : '' }}" href="{{ route('platform.registrations.index', array_filter(['status'=>$key, 'q'=>$search])) }}">{{ $label }}</a>

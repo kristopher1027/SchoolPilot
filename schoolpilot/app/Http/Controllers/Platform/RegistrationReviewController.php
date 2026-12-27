@@ -8,6 +8,7 @@ use App\Models\Platform\Tenant;
 use Illuminate\Console\Command;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,74 @@ class RegistrationReviewController extends Controller
             ->withQueryString();
 
         return view('platform.registrations.index', compact('registrations', 'status', 'search'));
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        $status = $request->query('status', 'pending');
+        abort_unless(in_array($status, ['pending', 'approved', 'rejected', 'all'], true), 404);
+
+        $search = trim((string) $request->query('q', ''));
+        abort_if(mb_strlen($search) > 100, 404);
+
+        $query = SchoolRegistrationRequest::query()
+            ->when($status !== 'all', fn ($builder) => $builder->where('status', $status))
+            ->when($search !== '', function ($builder) use ($search): void {
+                $builder->where(function ($matches) use ($search): void {
+                    foreach (['school_name', 'school_slug', 'contact_name', 'contact_email', 'contact_phone'] as $column) {
+                        $matches->orWhere($column, 'like', '%' . $search . '%');
+                    }
+                });
+            });
+
+        $filename = 'schoolpilot-registrations-' . $status . '-' . now()->format('Ymd-His') . '.csv';
+
+        return response()->streamDownload(function () use ($query): void {
+            $output = fopen('php://output', 'w');
+            fputcsv($output, [
+                'School name', 'School slug', 'School type', 'Contact name',
+                'Contact email', 'Contact phone', 'School address', 'Status',
+                'Submitted at', 'Reviewed at', 'Review notes', 'Tenant ID', 'Provisioned at',
+            ]);
+
+            $query->orderByDesc('created_at')->orderByDesc('id')
+                ->select([
+                    'school_name', 'school_slug', 'school_type', 'contact_name',
+                    'contact_email', 'contact_phone', 'school_address', 'status',
+                    'created_at', 'reviewed_at', 'review_notes', 'tenant_id', 'provisioned_at',
+                ])
+                ->chunk(500, function ($registrations) use ($output): void {
+                    foreach ($registrations as $registration) {
+                        $values = [
+                            $registration->school_name,
+                            $registration->school_slug,
+                            $registration->school_type,
+                            $registration->contact_name,
+                            $registration->contact_email,
+                            $registration->contact_phone,
+                            $registration->school_address ?? '',
+                            $registration->status,
+                            $registration->created_at,
+                            $registration->reviewed_at ?? '',
+                            $registration->review_notes ?? '',
+                            $registration->tenant_id ?? '',
+                            $registration->provisioned_at ?? '',
+                        ];
+
+                        fputcsv($output, array_map(function ($value) {
+                            if (! is_string($value) || $value === '') {
+                                return $value;
+                            }
+
+                            return in_array($value[0], ['=', '+', '@', '-', "\\t", "\\r"], true)
+                                ? "'" . $value
+                                : $value;
+                        }, $values));
+                    }
+                });
+
+            fclose($output);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function show(SchoolRegistrationRequest $registration): View

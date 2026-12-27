@@ -68,6 +68,7 @@ Route::prefix('platform')->name('platform.')->group(function () {
     Route::middleware('auth:platform')->group(function () {
         Route::post('/logout', [PlatformAuthController::class, 'destroy'])->name('logout');
         Route::get('/registrations', [RegistrationReviewController::class, 'index'])->name('registrations.index');
+        Route::get('/registrations/export', [RegistrationReviewController::class, 'export'])->name('registrations.export');
         Route::get('/registrations/{registration}', [RegistrationReviewController::class, 'show'])->name('registrations.show');
         Route::post('/registrations/{registration}/approve', [RegistrationReviewController::class, 'approve'])->name('registrations.approve');
         Route::post('/registrations/{registration}/reject', [RegistrationReviewController::class, 'reject'])->name('registrations.reject');
