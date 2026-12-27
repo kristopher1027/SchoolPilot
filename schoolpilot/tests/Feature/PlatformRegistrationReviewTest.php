@@ -256,6 +256,61 @@ class PlatformRegistrationReviewTest extends TestCase
             ->assertSee('Showing 1–1 of 1 matching requests.');
     }
 
+    public function test_registration_export_contains_only_the_selected_status_and_search_matches(): void
+    {
+        $admin = $this->createPlatformAdmin();
+        $this->createRegistration();
+
+        DB::connection('central_sqlite')->table('school_registration_requests')->insert([
+            'school_name' => 'Riverside College',
+            'school_slug' => 'riverside-college',
+            'school_type' => 'secondary',
+            'contact_name' => 'Another Contact',
+            'contact_email' => 'another@example.test',
+            'contact_phone' => '+2348098765432',
+            'status' => 'approved',
+            'created_at' => now()->subMinute(),
+            'updated_at' => now()->subMinute(),
+        ]);
+
+        $response = $this->actingAs($admin, 'platform')
+            ->get('/platform/registrations/export?status=pending&q=owner%40example.test');
+
+        $response->assertOk()
+            ->assertHeader('content-type', 'text/csv; charset=UTF-8')
+            ->assertHeader('content-disposition');
+
+        $this->assertStringContainsString('Example Academy', $response->streamedContent());
+        $this->assertStringContainsString('owner@example.test', $response->streamedContent());
+        $this->assertStringNotContainsString('Riverside College', $response->streamedContent());
+    }
+
+    public function test_registration_export_escapes_spreadsheet_formulas(): void
+    {
+        $admin = $this->createPlatformAdmin();
+        $registrationId = $this->createRegistration();
+
+        DB::connection('central_sqlite')->table('school_registration_requests')
+            ->where('id', $registrationId)
+            ->update(['contact_name' => '=HYPERLINK("https://example.test","click")']);
+
+        $response = $this->actingAs($admin, 'platform')
+            ->get('/platform/registrations/export?status=all');
+
+        $response->assertOk();
+        $this->assertStringContainsString("'=HYPERLINK", $response->streamedContent());
+    }
+
+    public function test_support_admin_can_export_registration_records_read_only(): void
+    {
+        $admin = $this->createPlatformAdmin('support');
+        $this->createRegistration();
+
+        $this->actingAs($admin, 'platform')
+            ->get('/platform/registrations/export?status=all')
+            ->assertOk();
+    }
+
     public function test_registration_search_rejects_queries_longer_than_one_hundred_characters(): void
     {
         $admin = $this->createPlatformAdmin();
